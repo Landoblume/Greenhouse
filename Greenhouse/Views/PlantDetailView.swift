@@ -10,6 +10,8 @@ struct PlantDetailView: View {
     /// morphed into it (see `TileMorph`).
     var heroEntrance = PlantHero.Entrance.fadeIn
     @Environment(\.managedObjectContext) private var context
+    /// Projects ticked done a moment ago stay in the Projects card, greyed.
+    @ObservedObject private var archiving = ArchivingProjects.shared
     @Environment(\.dismiss) private var dismiss
     @AppStorage(SettingsKey.myName) private var myName = ""
     @State private var showingAddPhoto = false
@@ -297,7 +299,7 @@ struct PlantDetailView: View {
 
     @ViewBuilder
     private var projectsSection: some View {
-        let projects = Plans.open(plant.projects ?? [])
+        let projects = Plans.open(plant.projects ?? [], keeping: archiving.ids)
         if !projects.isEmpty {
             CollapsibleSection("Projects", summary: "\(projects.count)") {
                 ForEach(Array(projects.enumerated()), id: \.element.objectID) { index, project in

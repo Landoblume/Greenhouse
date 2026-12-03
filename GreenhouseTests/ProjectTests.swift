@@ -99,6 +99,24 @@ final class ProjectTests: XCTestCase {
         XCTAssertEqual(Plans.archived([paint, pots, shelf]), [pots])
     }
 
+    func testJustDoneProjectLingersInItsPlace() {
+        let store = TestStore()
+        let paint = project(store)
+        let shelf = project(store)
+        let pots = project(store)
+        Plans.setState(shelf, .inProgress, at: day(2026, 10, 1))
+        XCTAssertEqual(Plans.open([paint, pots, shelf]), [shelf, paint, pots])
+
+        // Shelf was just ticked: it stays where it was (not sorted to the end)
+        // while the "Archived" moment plays. Pots was done earlier, so it's gone.
+        Plans.setDone(shelf, true, at: day(2026, 10, 9))
+        Plans.setDone(pots, true, at: day(2026, 10, 5))
+        XCTAssertEqual(Plans.open([paint, pots, shelf], keeping: [shelf.objectID]), [shelf, paint])
+        XCTAssertEqual(Plans.open([paint, pots, shelf]), [paint], "once the moment ends it leaves")
+        // Keeping an open project changes nothing.
+        XCTAssertEqual(Plans.open([paint], keeping: [paint.objectID]), [paint])
+    }
+
     func testArchiveIsNewestDoneFirstWithTiesByUUID() {
         let store = TestStore()
         let older = project(store)
