@@ -61,5 +61,10 @@ No model change → no deploy step, so say so in the release report.
   can't drive into detail pages, so say which screens weren't seen.
 - **Brand-new ZIPs** aren't in the USDA map, CLGeocoder or zippopotam; the
   "Use my location" fallback is what works.
+- **Siri phrases match literally.** "When do I water my Pothos" didn't match
+  `When do I water \(\.$plant)`, so every plant phrase in
+  `App/Siri/GreenhouseShortcuts.swift` has bare, "my" and "the" variants. Siri
+  only runs on a real phone: Spotlight-search "Greenhouse" to confirm the
+  shortcut tiles registered before blaming the phrase (v1.6).
 - **Words:** the user-facing word is "Combine", never "staple" (the code still
   says `staple`). Split is no longer offered (v1.3.9); cuttings replace it.

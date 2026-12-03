@@ -2,7 +2,7 @@ import CoreData
 import XCTest
 @testable import Greenhouse
 
-/// Project pages: steps, supplies, costs and details.
+/// Project pages: steps, supplies, costs and details, and the archive of done ones.
 final class ProjectTests: XCTestCase {
     private func project(_ store: TestStore) -> Project {
         Plans.addProject(title: "Paint the greenhouse", notes: nil, targetDate: nil, plants: [], collection: nil,
@@ -83,5 +83,89 @@ final class ProjectTests: XCTestCase {
         Plans.setProjects(of: fern, to: [paint])
         XCTAssertEqual(paint.plants, [fern])
         XCTAssertEqual(old.plants ?? [], [])
+    }
+
+    // MARK: - Archive
+
+    func testDoneProjectsLeaveTheOpenList() {
+        let store = TestStore()
+        let paint = project(store)
+        let shelf = project(store)
+        let pots = project(store)
+        Plans.setState(shelf, .inProgress, at: day(2026, 10, 1))
+        Plans.setDone(pots, true, at: day(2026, 10, 5))
+
+        XCTAssertEqual(Plans.open([paint, pots, shelf]), [shelf, paint], "in progress first, done ones gone")
+        XCTAssertEqual(Plans.archived([paint, pots, shelf]), [pots])
+    }
+
+    func testJustDoneProjectLingersInItsPlace() {
+        let store = TestStore()
+        let paint = project(store)
+        let shelf = project(store)
+        let pots = project(store)
+        Plans.setState(shelf, .inProgress, at: day(2026, 10, 1))
+        XCTAssertEqual(Plans.open([paint, pots, shelf]), [shelf, paint, pots])
+
+        // Shelf was just ticked: it stays where it was (not sorted to the end)
+        // while the "Archived" moment plays. Pots was done earlier, so it's gone.
+        Plans.setDone(shelf, true, at: day(2026, 10, 9))
+        Plans.setDone(pots, true, at: day(2026, 10, 5))
+        XCTAssertEqual(Plans.open([paint, pots, shelf], keeping: [shelf.objectID]), [shelf, paint])
+        XCTAssertEqual(Plans.open([paint, pots, shelf]), [paint], "once the moment ends it leaves")
+        // Keeping an open project changes nothing.
+        XCTAssertEqual(Plans.open([paint], keeping: [paint.objectID]), [paint])
+    }
+
+    func testArchiveIsNewestDoneFirstWithTiesByUUID() {
+        let store = TestStore()
+        let older = project(store)
+        let newer = project(store)
+        let tieA = project(store)
+        let tieB = project(store)
+        Plans.setDone(older, true, at: day(2026, 9, 1))
+        Plans.setDone(newer, true, at: day(2026, 11, 1))
+        Plans.setDone(tieA, true, at: day(2026, 10, 1))
+        Plans.setDone(tieB, true, at: day(2026, 10, 1))
+        tieA.uuid = UUID(uuidString: "00000000-0000-0000-0000-000000000002")
+        tieB.uuid = UUID(uuidString: "00000000-0000-0000-0000-000000000001")
+
+        XCTAssertEqual(Plans.archived([older, tieA, newer, tieB]), [newer, tieB, tieA, older])
+        XCTAssertEqual(Plans.archived([tieB, older, tieA, newer]), [newer, tieB, tieA, older], "input order doesn't matter")
+    }
+
+    func testBringingBackAProjectReturnsItWhereItWas() {
+        let store = TestStore()
+        let paint = project(store)
+        Plans.setState(paint, .inProgress, at: day(2026, 10, 1))
+        Plans.setState(paint, .done, at: day(2026, 10, 9))
+        XCTAssertEqual(Plans.archived([paint]), [paint])
+
+        // Settings → Archived projects → Bring back, the same as unticking its circle.
+        Plans.setDone(paint, false)
+
+        XCTAssertEqual(Plans.archived([paint]), [])
+        XCTAssertEqual(Plans.open([paint]), [paint])
+        XCTAssertNil(paint.doneAt)
+        XCTAssertEqual(Plans.state(of: paint), .inProgress, "it keeps its start date")
+    }
+
+    func testDoneProjectsLeaveThePlantPageAndTileButStayInEditChoices() {
+        let store = TestStore()
+        let fern = store.plant("nephrolepis-exaltata", acquired: day(2026, 3, 1))
+        let paint = Plans.addProject(title: "Paint", notes: nil, targetDate: nil, plants: [fern], collection: nil,
+                                     household: store.household, context: store.context, persistence: store.persistence)
+        let shelf = Plans.addProject(title: "Shelf", notes: nil, targetDate: nil, plants: [fern], collection: nil,
+                                     household: store.household, context: store.context, persistence: store.persistence)
+        Plans.setState(paint, .inProgress, at: day(2026, 10, 1))
+        XCTAssertEqual(Plans.open(fern.projects ?? []), [paint, shelf])
+        XCTAssertTrue(Plans.isInActiveProject(fern))
+
+        Plans.setState(paint, .done, at: day(2026, 10, 9))
+
+        XCTAssertEqual(Plans.open(fern.projects ?? []), [shelf], "the plant page's Projects section")
+        XCTAssertFalse(Plans.isInActiveProject(fern), "no green edge on the tile")
+        XCTAssertEqual(Set(Plans.projectChoices(for: fern, in: store.household)), [paint, shelf],
+                       "Edit plant still lists it so it can be unticked")
     }
 }

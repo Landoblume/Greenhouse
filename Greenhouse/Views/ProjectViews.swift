@@ -1,3 +1,4 @@
+import CoreData
 import SwiftUI
 
 /// "2 of 5 steps · $40 of $120 spent" under a project's title.
@@ -81,6 +82,10 @@ struct ProjectDetailView: View {
                 }
                 if let collection = project.collection?.path {
                     LabeledContent("Collection", value: collection)
+                }
+            } footer: {
+                if project.isDone {
+                    Label("Archived. It's in Settings → Archived projects, where you can bring it back.", systemImage: "archivebox")
                 }
             }
             .listRowBackground(GH.Palette.surface)
@@ -213,6 +218,74 @@ struct ProjectDetailView: View {
         guard project.managedObjectContext != nil, value != project.notes else { return }
         project.notes = value
         Persistence.shared.save(context)
+    }
+}
+
+/// Settings → Archived projects. Pushed with a value link, because the
+/// project page it opens links onward to plants (see CLAUDE.md, Navigation).
+struct ArchivedProjectsRoute: Hashable {}
+
+/// Settings → Archived projects: open a done one, or bring it back.
+struct ArchivedProjectsView: View {
+    @ObservedObject var household: Household
+    @Environment(\.managedObjectContext) private var context
+    /// Fetched (not read off the household) so ticking or unticking a
+    /// project, here or on the other phone, redraws the list.
+    @FetchRequest private var projects: FetchedResults<Project>
+
+    init(household: Household) {
+        self.household = household
+        let request = NSFetchRequest<Project>(entityName: "Project")
+        request.predicate = NSPredicate(format: "household == %@", household)
+        request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: true)]
+        _projects = FetchRequest(fetchRequest: request)
+    }
+
+    var body: some View {
+        let archived = Plans.archived(projects)
+        List {
+            Section {
+                ForEach(archived) { project in
+                    HStack {
+                        NavigationLink(value: project) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(project.title ?? "Untitled project")
+                                Text(caption(for: project))
+                                    .font(.caption)
+                                    .foregroundStyle(GH.Palette.ink2)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        Button("Bring back") {
+                            // The same as unticking its circle on the Plans tab.
+                            Plans.setDone(project, false)
+                            Persistence.shared.save(context)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                }
+            } footer: {
+                Text("Done projects leave the Plans tab and plant pages. Bring one back to put it on the Plans tab again.")
+            }
+            .listRowBackground(GH.Palette.surface)
+        }
+        .ghScreen()
+        .overlay {
+            if archived.isEmpty {
+                ContentUnavailableView("Nothing archived", systemImage: "archivebox",
+                                       description: Text("Tap a project's circle on the Plans tab when it's done."))
+            }
+        }
+        .navigationTitle("Archived projects")
+    }
+
+    /// e.g. "Done Oct 9, 2026 · Greenhouse"
+    private func caption(for project: Project) -> String {
+        var parts: [String] = []
+        if let done = project.doneAt { parts.append("Done \(Lineage.format(done))") }
+        if let collection = project.collection?.path { parts.append(collection) }
+        return parts.isEmpty ? "Done" : parts.joined(separator: " · ")
     }
 }
 
