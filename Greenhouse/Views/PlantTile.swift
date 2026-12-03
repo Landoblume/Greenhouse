@@ -2,7 +2,7 @@ import CoreData
 import SwiftUI
 
 /// One plant in the Plants-tab masonry: a 28-pt rounded photo with a watering
-/// chip, then the nickname and Latin name.
+/// chip, then the nickname, Latin name and when it was last watered.
 struct PlantTile: View {
     @ObservedObject var plant: Plant
     /// Set on the Plants tab, where tapping the tile morphs it into the page.
@@ -33,6 +33,14 @@ struct PlantTile: View {
                         .foregroundStyle(GH.Palette.ink2)
                         .lineLimit(1)
                 }
+                if showsCareBadge, let days = lastWateredDays {
+                    Label(LastWatered.label(days: days, medium: plant.mediumValue), systemImage: plant.mediumValue.careIcon)
+                        .labelStyle(.titleAndIcon)
+                        .font(.caption)
+                        .foregroundStyle(GH.Palette.ink2)
+                        .lineLimit(1)
+                        .padding(.top, 2)
+                }
             }
             .padding(.horizontal, 6)
         }
@@ -46,13 +54,17 @@ struct PlantTile: View {
         .redrawsOnWateringChanges(plant)
     }
 
-    /// "Monty, Monstera deliciosa, watering due today, Combined, in a project".
+    private var lastWateredDays: Int? { LastWatered.days(since: plant.wateringTask?.lastLog?.doneAt) }
+
+    /// "Monty, Monstera deliciosa, watering due today, last watered 5 days ago,
+    /// Combined, in a project".
     private var accessibilityLabel: String {
         var parts = [plant.displayName]
         if let latin = plant.scientificName, !latin.isEmpty, latin != plant.displayName { parts.append(latin) }
         if let watering = plant.wateringTask, let status = CareSchedule.status(of: watering) {
             parts.append((plant.mediumValue == .soil ? "watering " : plant.mediumValue.careTaskName.lowercased() + " ") + status.label.prefix(1).lowercased() + status.label.dropFirst())
         }
+        if let days = lastWateredDays { parts.append(LastWatered.spoken(days: days, medium: plant.mediumValue)) }
         if isCombined { parts.append("Combined") }
         if inProject { parts.append("in a project") }
         return parts.joined(separator: ", ")
