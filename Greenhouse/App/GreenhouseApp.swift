@@ -12,6 +12,7 @@ struct GreenhouseApp: App {
         guard !Persistence.isRunningTests else { return }
         RemoteChangeObserver.shared.start()
         PhotoChangeObserver.shared.start()
+        SiriPlantNames.shared.start()
         persistence.initializeCloudKitSchemaIfNeeded()
         #if DEBUG
         DemoData.seedIfRequested()
