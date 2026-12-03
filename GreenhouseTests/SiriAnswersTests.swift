@@ -7,6 +7,7 @@ final class SiriAnswersTests: XCTestCase {
     private let now = day(2026, 12, 2) // a Wednesday
     private let locale = Locale(identifier: "en_US")
 
+    @discardableResult
     private func hoya(_ store: TestStore, nickname: String? = nil, acquired: Date? = nil, waterEvery: Int = 7) -> Plant {
         store.plant("hoya-carnosa", nickname: nickname, acquired: acquired ?? now, waterEvery: waterEvery)
     }
