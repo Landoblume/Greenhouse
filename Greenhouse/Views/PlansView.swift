@@ -33,8 +33,12 @@ struct PlansView: View {
 
     private var collection: PlantCollection? { Collections.find(selectedCollection, in: household) }
     private var shownWishes: [WishlistItem] { wishes.filter { Collections.contains(collection, $0) } }
-    /// Done projects live in Settings → Archived projects.
-    private var shownProjects: [Project] { Plans.open(projects.filter { Collections.contains(collection, $0) }) }
+    @ObservedObject private var archiving = ArchivingProjects.shared
+    /// Done projects live in Settings → Archived projects (after a moment
+    /// greyed out in place, see `ArchivingProjects`).
+    private var shownProjects: [Project] {
+        Plans.open(projects.filter { Collections.contains(collection, $0) }, keeping: archiving.ids)
+    }
 
     var body: some View {
         NavigationStack {
@@ -151,16 +155,56 @@ struct WishRow: View {
     }
 }
 
+/// Projects just ticked done. Each stays in its list for a moment, greyed
+/// out and tagged "Archived", so the tap visibly lands before the row leaves
+/// for Settings → Archived projects. Tapping the circle again in that moment
+/// takes it back. Shared, so the Plans tab and plant pages agree.
+@MainActor
+final class ArchivingProjects: ObservableObject {
+    static let shared = ArchivingProjects()
+    static let linger: TimeInterval = 1.6
+
+    @Published private(set) var ids: Set<NSManagedObjectID> = []
+    /// Only the latest tick's timer may let a project go (tick, untick, tick).
+    private var tokens: [NSManagedObjectID: UUID] = [:]
+
+    func toggle(_ project: Project, animation: Animation, context: NSManagedObjectContext) {
+        let id = project.objectID
+        if project.isDone {
+            tokens[id] = nil
+            withAnimation(animation) {
+                Plans.setDone(project, false)
+                ids.remove(id)
+            }
+        } else {
+            let token = UUID()
+            tokens[id] = token
+            withAnimation(animation) {
+                Plans.setDone(project, true)
+                ids.insert(id)
+            }
+            AccessibilityNotification.Announcement("Archived").post()
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.linger) { [weak self] in
+                guard let self, self.tokens[id] == token else { return }
+                self.tokens[id] = nil
+                withAnimation(animation) { _ = self.ids.remove(id) }
+            }
+        }
+        Persistence.shared.save(context)
+    }
+}
+
 struct ProjectRow: View {
     @ObservedObject var project: Project
     let household: Household
     @Environment(\.managedObjectContext) private var context
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Button {
-                Plans.setDone(project, !project.isDone)
-                Persistence.shared.save(context)
+                ArchivingProjects.shared.toggle(project, animation: reduceMotion ? GH.Motion.reduced : GH.Motion.press,
+                                                context: context)
             } label: {
                 Image(systemName: project.isDone ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
@@ -173,35 +217,50 @@ struct ProjectRow: View {
             // project page when a plant is opened from it.
             NavigationLink(value: project) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(project.title ?? "Untitled project")
-                        .strikethrough(project.isDone)
-                        .foregroundStyle(project.isDone ? GH.Palette.ink2 : GH.Palette.ink)
-                    if let started = project.startedAt, !project.isDone {
-                        Label("In progress since \(Lineage.format(started))", systemImage: "hammer.fill")
-                            .font(.caption)
-                            .foregroundStyle(GH.Palette.leafInk)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(project.title ?? "Untitled project")
+                            .strikethrough(project.isDone)
+                            .foregroundStyle(project.isDone ? GH.Palette.ink2 : GH.Palette.ink)
+                        Spacer(minLength: 0)
+                        // A done row only shows for its moment before leaving the list.
+                        if project.isDone {
+                            Label("Archived", systemImage: "archivebox.fill")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(GH.Palette.ink2)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(GH.Palette.surface2, in: Capsule())
+                                .transition(.scale(scale: 0.8).combined(with: .opacity))
+                        }
                     }
-                    if let target = project.targetDate, !project.isDone {
-                        Label("By \(Lineage.format(target))", systemImage: "calendar")
-                            .font(.caption)
-                            .foregroundStyle(target < Calendar.current.startOfDay(for: .now) ? GH.Palette.terraInk : GH.Palette.ink2)
-                    }
-                    if let done = project.doneAt, project.isDone {
-                        Text("Done \(Lineage.format(done))").font(.caption).foregroundStyle(GH.Palette.ink2)
-                    }
-                    let names = (project.plants ?? []).filter(\.isActive).map(\.displayName).sorted()
-                    if !names.isEmpty {
-                        Text(names.joined(separator: ", ")).font(.caption).foregroundStyle(GH.Palette.ink2).lineLimit(1)
-                    }
-                    ProjectSummary(project: project)
-                        .font(.caption)
-                        .foregroundStyle(GH.Palette.ink2)
-                    if let notes = project.notes {
-                        Text(notes).font(.caption).lineLimit(2)
-                    }
+                    details
+                        .opacity(project.isDone ? 0.45 : 1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+        }
+    }
+
+    @ViewBuilder private var details: some View {
+        if let started = project.startedAt {
+            Label("In progress since \(Lineage.format(started))", systemImage: "hammer.fill")
+                .font(.caption)
+                .foregroundStyle(GH.Palette.leafInk)
+        }
+        if let target = project.targetDate {
+            Label("By \(Lineage.format(target))", systemImage: "calendar")
+                .font(.caption)
+                .foregroundStyle(target < Calendar.current.startOfDay(for: .now) ? GH.Palette.terraInk : GH.Palette.ink2)
+        }
+        let names = (project.plants ?? []).filter(\.isActive).map(\.displayName).sorted()
+        if !names.isEmpty {
+            Text(names.joined(separator: ", ")).font(.caption).foregroundStyle(GH.Palette.ink2).lineLimit(1)
+        }
+        ProjectSummary(project: project)
+            .font(.caption)
+            .foregroundStyle(GH.Palette.ink2)
+        if let notes = project.notes {
+            Text(notes).font(.caption).lineLimit(2)
         }
     }
 }

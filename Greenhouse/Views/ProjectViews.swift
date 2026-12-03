@@ -83,6 +83,10 @@ struct ProjectDetailView: View {
                 if let collection = project.collection?.path {
                     LabeledContent("Collection", value: collection)
                 }
+            } footer: {
+                if project.isDone {
+                    Label("Archived. It's in Settings → Archived projects, where you can bring it back.", systemImage: "archivebox")
+                }
             }
             .listRowBackground(GH.Palette.surface)
 
