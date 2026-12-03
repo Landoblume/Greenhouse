@@ -13,3 +13,6 @@ archives/
 
 # macOS
 .DS_Store
+
+# Background agents build in their own worktrees here.
+.claude/worktrees/
