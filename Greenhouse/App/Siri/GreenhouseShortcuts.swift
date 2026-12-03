@@ -14,7 +14,11 @@ struct GreenhouseShortcuts: AppShortcutsProvider {
             intent: WhenToWaterIntent(),
             phrases: [
                 "When do I water \(\.$plant) in \(.applicationName)",
+                "When do I water my \(\.$plant) in \(.applicationName)",
+                "When do I water the \(\.$plant) in \(.applicationName)",
                 "When do I need to water \(\.$plant) in \(.applicationName)",
+                "When do I need to water my \(\.$plant) in \(.applicationName)",
+                "When do I need to water the \(\.$plant) in \(.applicationName)",
                 "When does \(\.$plant) need water in \(.applicationName)",
                 "\(.applicationName) when do I water \(\.$plant)",
                 "Ask \(.applicationName) when to water \(\.$plant)",
@@ -27,7 +31,11 @@ struct GreenhouseShortcuts: AppShortcutsProvider {
             intent: MarkWateredIntent(),
             phrases: [
                 "Mark \(\.$plant) as watered in \(.applicationName)",
+                "Mark my \(\.$plant) as watered in \(.applicationName)",
+                "Mark the \(\.$plant) as watered in \(.applicationName)",
                 "I watered \(\.$plant) in \(.applicationName)",
+                "I watered my \(\.$plant) in \(.applicationName)",
+                "I watered the \(\.$plant) in \(.applicationName)",
                 "\(.applicationName) I watered \(\.$plant)",
                 "Mark a plant as watered in \(.applicationName)",
             ],
