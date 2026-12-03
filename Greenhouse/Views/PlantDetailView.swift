@@ -297,7 +297,7 @@ struct PlantDetailView: View {
 
     @ViewBuilder
     private var projectsSection: some View {
-        let projects = Plans.sorted(Array(plant.projects ?? []))
+        let projects = Plans.open(plant.projects ?? [])
         if !projects.isEmpty {
             CollapsibleSection("Projects", summary: "\(projects.count)") {
                 ForEach(Array(projects.enumerated()), id: \.element.objectID) { index, project in
