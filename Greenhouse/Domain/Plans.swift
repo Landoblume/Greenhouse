@@ -196,6 +196,26 @@ enum Plans {
         }
     }
 
+    // MARK: Archive
+
+    /// Projects the Plans tab and plant pages show: the ones not done yet, in
+    /// `sorted` order. Done ones move to Settings → Archived projects.
+    static func open(_ projects: some Sequence<Project>) -> [Project] {
+        sorted(projects.filter { !$0.isDone })
+    }
+
+    /// Settings → Archived projects: done ones, most recently finished first,
+    /// ties by uuid so the order is the same on both phones. Bringing one back
+    /// is `setDone(_, false)`, like unticking its circle.
+    static func archived(_ projects: some Sequence<Project>) -> [Project] {
+        projects.filter(\.isDone).sorted { a, b in
+            let aDone = a.doneAt ?? .distantPast
+            let bDone = b.doneAt ?? .distantPast
+            if aDone != bDone { return aDone > bDone }
+            return (a.uuid?.uuidString ?? "") < (b.uuid?.uuidString ?? "")
+        }
+    }
+
     private static func nonEmpty(_ text: String?) -> String? {
         let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return trimmed.isEmpty ? nil : trimmed
