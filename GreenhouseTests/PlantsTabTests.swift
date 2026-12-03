@@ -145,6 +145,28 @@ final class PlantsTabTests: XCTestCase {
         XCTAssertTrue(["Alex", "Riley", "Sam"].allSatisfy { three.contains($0) }, "names everyone, however the locale joins them")
     }
 
+    func testLastWateredCountsCalendarDays() {
+        let cal = Calendar(identifier: .gregorian)
+        let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 9))!
+        let lateLastNight = cal.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: 23))!
+        let fiveDaysAgo = cal.date(from: DateComponents(year: 2026, month: 11, day: 28, hour: 18))!
+        let tonight = cal.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 22))!
+        XCTAssertNil(LastWatered.days(since: nil, now: now, calendar: cal), "never watered: no line")
+        XCTAssertEqual(LastWatered.days(since: now, now: now, calendar: cal), 0)
+        XCTAssertEqual(LastWatered.days(since: lateLastNight, now: now, calendar: cal), 1, "10 hours ago but yesterday")
+        XCTAssertEqual(LastWatered.days(since: fiveDaysAgo, now: now, calendar: cal), 5)
+        XCTAssertEqual(LastWatered.days(since: tonight, now: now, calendar: cal), 0, "a clock-skewed future log reads as today")
+    }
+
+    func testLastWateredWording() {
+        XCTAssertEqual(LastWatered.label(days: 0), "Watered today")
+        XCTAssertEqual(LastWatered.label(days: 1), "Watered yesterday")
+        XCTAssertEqual(LastWatered.label(days: 5), "Watered 5d ago")
+        XCTAssertEqual(LastWatered.label(days: 5, medium: .water), "Water changed 5d ago")
+        XCTAssertEqual(LastWatered.spoken(days: 5), "last watered 5 days ago")
+        XCTAssertEqual(LastWatered.spoken(days: 1, medium: .leca), "water last changed yesterday")
+    }
+
     func testChipShortLabelsForNarrowTiles() {
         XCTAssertEqual(WateringChip.make(for: .overdue(days: 207))?.shortLabel, "207d")
         XCTAssertEqual(WateringChip.make(for: .today)?.shortLabel, "Due")

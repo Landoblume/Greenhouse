@@ -294,6 +294,10 @@ struct PlantsView: View {
                            let status = CareSchedule.status(of: watering) {
                             Section(plant.mediumValue == .soil ? "Watering" : "Water changes") {
                                 Label(status.label, systemImage: plant.mediumValue.careIcon)
+                                if let days = LastWatered.days(since: watering.lastLog?.doneAt) {
+                                    let spoken = LastWatered.spoken(days: days, medium: plant.mediumValue)
+                                    Label(spoken.prefix(1).uppercased() + spoken.dropFirst(), systemImage: "clock.arrow.circlepath")
+                                }
                             }
                         }
                         if allPlants.count >= 2 {
