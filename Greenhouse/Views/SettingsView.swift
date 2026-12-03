@@ -60,6 +60,11 @@ struct SettingsView: View {
                         } label: {
                             Label("Archived collections", systemImage: "archivebox")
                         }
+                        // A value link: the project pages it leads to link onward
+                        // to plants (see CLAUDE.md, Navigation).
+                        NavigationLink(value: ArchivedProjectsRoute()) {
+                            Label("Archived projects", systemImage: "archivebox")
+                        }
                     }
                     .listRowBackground(GH.Palette.surface)
 
@@ -232,6 +237,10 @@ struct SettingsView: View {
                 .ghScreen()
                 .ghTabBarClearance()
                 .navigationTitle("Settings")
+                .navigationDestination(for: ArchivedProjectsRoute.self) { _ in ArchivedProjectsView(household: household) }
+                .navigationDestination(for: Project.self) { ProjectDetailView(project: $0, household: household) }
+                .navigationDestination(for: Plant.self) { PlantDetailView(plant: $0, household: household) }
+                .navigationDestination(for: CareHistoryRoute.self) { CareHistoryView(plant: $0.plant) }
                 .onAppear {
                     zip = household.zip ?? ""
                     refreshMuted()

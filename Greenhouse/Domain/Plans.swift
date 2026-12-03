@@ -182,10 +182,13 @@ enum Plans {
 
     /// In-progress projects first, then planned ones (soonest target date,
     /// then oldest), then finished ones, most recently finished first.
-    static func sorted(_ projects: [Project]) -> [Project] {
-        projects.sorted { a, b in
-            if a.isDone != b.isDone { return !a.isDone }
-            if a.isDone { return (a.doneAt ?? .distantPast) > (b.doneAt ?? .distantPast) }
+    /// `treatingAsOpen`: just-ticked projects keep their open place, so the
+    /// row doesn't jump to the end while its "Archived" moment plays.
+    static func sorted(_ projects: [Project], treatingAsOpen kept: Set<NSManagedObjectID> = []) -> [Project] {
+        func done(_ project: Project) -> Bool { project.isDone && !kept.contains(project.objectID) }
+        return projects.sorted { a, b in
+            if done(a) != done(b) { return !done(a) }
+            if done(a) { return (a.doneAt ?? .distantPast) > (b.doneAt ?? .distantPast) }
             let aStarted = a.startedAt != nil
             let bStarted = b.startedAt != nil
             if aStarted != bStarted { return aStarted }
@@ -193,6 +196,28 @@ enum Plans {
             let bTarget = b.targetDate ?? .distantFuture
             if aTarget != bTarget { return aTarget < bTarget }
             return (a.createdAt ?? .distantPast) < (b.createdAt ?? .distantPast)
+        }
+    }
+
+    // MARK: Archive
+
+    /// Projects the Plans tab and plant pages show: the ones not done yet, in
+    /// `sorted` order. Done ones move to Settings → Archived projects.
+    /// `keeping`: projects ticked done a moment ago, which stay in place
+    /// (greyed, "Archived") until `ArchivingProjects` lets them go.
+    static func open(_ projects: some Sequence<Project>, keeping kept: Set<NSManagedObjectID> = []) -> [Project] {
+        sorted(projects.filter { !$0.isDone || kept.contains($0.objectID) }, treatingAsOpen: kept)
+    }
+
+    /// Settings → Archived projects: done ones, most recently finished first,
+    /// ties by uuid so the order is the same on both phones. Bringing one back
+    /// is `setDone(_, false)`, like unticking its circle.
+    static func archived(_ projects: some Sequence<Project>) -> [Project] {
+        projects.filter(\.isDone).sorted { a, b in
+            let aDone = a.doneAt ?? .distantPast
+            let bDone = b.doneAt ?? .distantPast
+            if aDone != bDone { return aDone > bDone }
+            return (a.uuid?.uuidString ?? "") < (b.uuid?.uuidString ?? "")
         }
     }
 
