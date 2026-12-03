@@ -337,12 +337,14 @@ struct ProjectEditorView: View {
     @State private var collection: PlantCollection?
     @State private var choosingPlants = false
     @State private var confirmingDelete = false
+    @FocusState private var titleFocused: Bool
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
                     TextField("What (e.g. Spray paint a new greenhouse)", text: $title)
+                        .focused($titleFocused)
                     TextField("Notes, supplies, measurements…", text: $notes, axis: .vertical)
                 }
                 .listRowBackground(GH.Palette.surface)
@@ -440,6 +442,9 @@ struct ProjectEditorView: View {
             collection = project.collection
         } else {
             collection = Collections.find(selectedCollection, in: household)
+            // A new project starts with its title, so open the keyboard there
+            // (like a new care reminder).
+            titleFocused = true
         }
     }
 
