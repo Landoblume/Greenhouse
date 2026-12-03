@@ -33,7 +33,8 @@ struct PlansView: View {
 
     private var collection: PlantCollection? { Collections.find(selectedCollection, in: household) }
     private var shownWishes: [WishlistItem] { wishes.filter { Collections.contains(collection, $0) } }
-    private var shownProjects: [Project] { Plans.sorted(projects.filter { Collections.contains(collection, $0) }) }
+    /// Done projects live in Settings → Archived projects.
+    private var shownProjects: [Project] { Plans.open(projects.filter { Collections.contains(collection, $0) }) }
 
     var body: some View {
         NavigationStack {
@@ -91,7 +92,7 @@ struct PlansView: View {
                 .allowsHitTesting(false)
         case .projects where shownProjects.isEmpty:
             ContentUnavailableView("No projects\(where_)", systemImage: "hammer",
-                                   description: Text("Tap + for things to build or do, like painting a new greenhouse."))
+                                   description: Text("Tap + for things to build or do, like painting a new greenhouse. Done ones move to Settings → Archived projects."))
                 .allowsHitTesting(false)
         default:
             EmptyView()
