@@ -7,7 +7,7 @@
   // Which Claude model answers is chosen per request ("haiku" or "sonnet", see src/models.ts).
   // Per-device burst limit. The workspace's $5/mo spend cap is the real backstop.
   "ratelimits": [
-    { "name": "DEVICE_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
+    { "name": "DEVICE_LIMITER", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }
   ]
   // Secrets (set with `npx wrangler secret put`, never in this file):
   //   ANTHROPIC_API_KEY  key from the Greenhouse workspace in the Claude Console
