@@ -105,4 +105,21 @@ describe("tools and system", () => {
       expect(CHAT_SYSTEM).toContain(phrase);
     }
   });
+
+  it("system prompt explains the snooze, hand-set and gap fields", () => {
+    for (const phrase of [
+      "snoozed_days",
+      "original_due",
+      "snoozed 3 days, originally due Tue",
+      "due_set_by_hand",
+      "recent_gaps_days",
+      "average_gap_days",
+      "differ steadily",
+      "suggest change_interval",
+      "review the watering schedule",
+      "in one batch",
+    ]) {
+      expect(CHAT_SYSTEM).toContain(phrase);
+    }
+  });
 });
