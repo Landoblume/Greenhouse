@@ -28,6 +28,7 @@ enum CareTools {
             return ProposedChange(
                 title: "\(label(task)): mark done",
                 detail: detail,
+                kind: .done,
                 warning: doneToday(task, context).map { "Already \($0), so it'll be skipped." },
                 precheck: { live in
                     guard let task = liveTask(ref, refs, live) else { return gone }
@@ -63,6 +64,7 @@ enum CareTools {
             return ProposedChange(
                 title: "\(label(task)): snooze \(days) \(IntervalUnit.day.label(count: days))",
                 detail: "Next due " + Lineage.format(snoozedDue(task, days: days, context)),
+                kind: .snooze,
                 precheck: { live in
                     guard let task = liveTask(ref, refs, live) else { return gone }
                     return CareSchedule.nextDue(for: task, calendar: live.calendar) == dueWhenProposed
@@ -91,6 +93,7 @@ enum CareTools {
         return [ProposedChange(
             title: "\(label(task)): \(new)",
             detail: "Was \(CareSchedule.cadence(count: Int(task.intervalCount), unit: task.unit))",
+            kind: .interval,
             precheck: { live in
                 guard let task = liveTask(ref, refs, live) else { return gone }
                 return hasInterval(task, count, unit) ? "it's already \(new)" : nil
@@ -141,6 +144,7 @@ enum CareTools {
         return [ProposedChange(
             title: "\(plant.displayName): add \(isWatering ? "watering" : "“\(name)”"), \(cadence)",
             detail: "First due today",
+            kind: .add,
             warning: duplicate.map {
                 "\(plant.displayName) already has “\($0.name ?? name)”, "
                     + CareSchedule.cadence(count: Int($0.intervalCount), unit: $0.unit) + "."
@@ -186,6 +190,7 @@ enum CareTools {
             detail: entries == 0 ? "No care history yet"
                 : "Its \(entries) care \(entries == 1 ? "entry goes" : "entries go") with it",
             destructive: true,
+            kind: .delete,
             precheck: { live in liveTask(ref, refs, live) == nil ? "it's already gone" : nil },
             apply: { live in
                 guard let task = liveTask(ref, refs, live) else { return "skipped: it's already gone" }

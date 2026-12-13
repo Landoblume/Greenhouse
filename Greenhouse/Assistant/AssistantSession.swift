@@ -48,6 +48,8 @@ final class AssistantSession: ObservableObject {
             let detail: String?
             let destructive: Bool
             let warning: String?
+            /// Which symbol and color the row wears.
+            var kind: ChangeKind = .generic
         }
 
         enum Outcome: Equatable {
@@ -279,7 +281,8 @@ final class AssistantSession: ObservableObject {
             if !rows.isEmpty {
                 let card = Card(rows: rows.map {
                     Card.Row(id: $0.change.id, title: $0.change.title, detail: $0.change.detail,
-                             destructive: $0.change.destructive, warning: $0.change.warning)
+                             destructive: $0.change.destructive, warning: $0.change.warning,
+                             kind: $0.change.kind)
                 }, outcome: nil)
                 let entry = Entry(.card(card))
                 entries.append(entry)
