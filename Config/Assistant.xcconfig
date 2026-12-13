@@ -1,0 +1,13 @@
+// Assistant (chat) settings for the Greenhouse target; project.yml attaches
+// this file to Debug and Release. Info.plist reads both values.
+//
+// The Worker URL isn't secret. The app token is, so it lives in
+// Secrets.xcconfig, which is gitignored: copy Secrets.example.xcconfig to
+// Secrets.xcconfig and paste the token in. Without it the app still builds,
+// and the chat says the assistant isn't set up.
+//
+// `//` starts a comment in an xcconfig, so $() splits the URL's two slashes.
+GH_ASSISTANT_URL = https:/$()/greenhouse-ai.greenhouse-ai.workers.dev
+GH_ASSISTANT_TOKEN =
+
+#include? "Secrets.xcconfig"
