@@ -318,13 +318,13 @@ private struct KindBadge: View {
     }
 }
 
-/// An assistant bubble with the small sprout beside it.
+/// An assistant bubble with a small leaf avatar beside it (SF Symbols has no sprout).
 private struct AssistantAvatarRow<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
         HStack(alignment: .top, spacing: GH.Space.xs) {
-            Image(systemName: "sprout.fill")
+            Image(systemName: "leaf.fill")
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(GH.Palette.leafInk)
                 .frame(width: 28, height: 28)
