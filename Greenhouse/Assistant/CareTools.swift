@@ -57,10 +57,17 @@ enum CareTools {
         let days = try input.requiredInt("days", in: 1...30)
         return try refList.map { ref in
             let task = try activeTask(ref, refs, context)
+            // The due date the user saw; if it moves before Do it (the other
+            // phone snoozed it or marked it done), "3 more days" means something else.
+            let dueWhenProposed = CareSchedule.nextDue(for: task, calendar: context.calendar)
             return ProposedChange(
                 title: "\(label(task)): snooze \(days) \(IntervalUnit.day.label(count: days))",
                 detail: "Next due " + Lineage.format(snoozedDue(task, days: days, context)),
-                precheck: { live in liveTask(ref, refs, live) == nil ? gone : nil },
+                precheck: { live in
+                    guard let task = liveTask(ref, refs, live) else { return gone }
+                    return CareSchedule.nextDue(for: task, calendar: live.calendar) == dueWhenProposed
+                        ? nil : "its due date changed since"
+                },
                 apply: { live in
                     guard let task = liveTask(ref, refs, live) else { return "skipped: \(gone)" }
                     CareSchedule.snooze(task, days: days, now: live.now, calendar: live.calendar)
@@ -130,9 +137,7 @@ enum CareTools {
         }
         let name = isWatering ? plant.mediumValue.careTaskName : rawName
         let cadence = CareSchedule.cadence(count: count, unit: unit)
-        let duplicate = isWatering ? nil : plant.activeTasks.first {
-            !$0.isWatering && ($0.name ?? "").caseInsensitiveCompare(name) == .orderedSame
-        }
+        let duplicate = isWatering ? nil : sameName(name, on: plant)
         return [ProposedChange(
             title: "\(plant.displayName): add \(isWatering ? "watering" : "“\(name)”"), \(cadence)",
             detail: "First due today",
@@ -144,7 +149,11 @@ enum CareTools {
                 guard let plant = refs.plant(plantRef, in: live.context), plant.isActive else {
                     return "that plant is gone"
                 }
-                return isWatering && plant.wateringTask != nil ? "it already has a watering reminder" : nil
+                if isWatering { return plant.wateringTask != nil ? "it already has a watering reminder" : nil }
+                // A duplicate flagged on the card was confirmed knowingly; one that
+                // appeared since (an earlier row, the other phone) wasn't.
+                return duplicate == nil && sameName(name, on: plant) != nil
+                    ? "a reminder with that name already exists" : nil
             },
             apply: { live in
                 guard let plant = refs.plant(plantRef, in: live.context), plant.isActive else {
@@ -196,19 +205,27 @@ enum CareTools {
         return try input.requiredStringArray("task_refs").filter { seen.insert($0).inserted }
     }
 
-    /// The live, unfinished task for `ref`, or an error the model can act on.
+    /// The live task for `ref` while it's on the Care list, or an error the
+    /// model can act on.
     private static func activeTask(_ ref: String, _ refs: RefTable, _ context: ToolContext) throws -> CareTask {
         let task = try refs.requireTask(ref, in: context.context)
-        guard !task.isArchived else {
+        guard onCareList(task) else {
             throw ToolInputError("\(ref) is finished or retired; it's not on the Care list any more.")
         }
         return task
     }
 
-    /// The task again at Do it time; nil once it's deleted or archived.
+    /// The task again at Do it time; nil once it's deleted, archived, or all
+    /// its plants have left the list.
     private static func liveTask(_ ref: String, _ refs: RefTable, _ context: ToolContext) -> CareTask? {
-        guard let task = refs.task(ref, in: context.context), !task.isArchived else { return nil }
+        guard let task = refs.task(ref, in: context.context), onCareList(task) else { return nil }
         return task
+    }
+
+    /// What the Care tab and NotificationPlanner show: not archived, and not
+    /// left behind by plants that were all combined or split away.
+    private static func onCareList(_ task: CareTask) -> Bool {
+        !task.isArchived && task.isRelevant
     }
 
     /// "done today by partner" when its latest entry is from today.
@@ -216,6 +233,11 @@ enum CareTools {
         guard CareSchedule.canUndoDone(task, now: context.now, calendar: context.calendar) else { return nil }
         let by = AssistantSnapshot.who(task.lastLog?.doneBy, myName: context.myName)
         return "done today" + (by.map { " by \($0)" } ?? "")
+    }
+
+    /// The plant's other (non-watering) reminder with this name, any case.
+    private static func sameName(_ name: String, on plant: Plant) -> CareTask? {
+        plant.activeTasks.first { !$0.isWatering && ($0.name ?? "").caseInsensitiveCompare(name) == .orderedSame }
     }
 
     private static func hasInterval(_ task: CareTask, _ count: Int, _ unit: IntervalUnit) -> Bool {
