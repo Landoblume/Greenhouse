@@ -15,9 +15,18 @@ final class AssistantCareToolsTests: XCTestCase {
     private var store: TestStore!
     private var refs: RefTable!
 
+    /// mark_done records its entry in CareUndoMemory (the simulator's standard
+    /// defaults); put back whatever was there, even if a test fails midway.
+    private var savedUndoEntries: Any?
+
     override func setUp() async throws {
         store = TestStore()
         refs = RefTable()
+        savedUndoEntries = UserDefaults.standard.object(forKey: SettingsKey.careUndoEntries)
+    }
+
+    override func tearDown() async throws {
+        UserDefaults.standard.set(savedUndoEntries, forKey: SettingsKey.careUndoEntries)
     }
 
     private var context: ToolContext {
@@ -89,7 +98,6 @@ final class AssistantCareToolsTests: XCTestCase {
         XCTAssertEqual(CareSchedule.nextDue(for: alpha.wateringTask!), day(2026, 12, 9, hour: 0))
         // Hold-to-undo on the Care row knows this entry, as after a Done tap.
         XCTAssertEqual(CareUndoMemory.shared.undoableLog(for: alpha.wateringTask!, now: now), log)
-        CareUndoMemory.shared.forget(alpha.wateringTask!, now: now)
 
         XCTAssertEqual(run(rows[1]), "applied: done; next due 2027-01-02.")
         XCTAssertEqual(feed.logs?.count, 1)
@@ -372,6 +380,73 @@ final class AssistantCareToolsTests: XCTestCase {
         XCTAssertEqual(beta.activeTasks.count, 1)
     }
 
+    /// A reminder whose plants were all combined or split away leaves the Care
+    /// tab and notifications; the assistant treats it the same way.
+    func testTaskLeftBehindByItsPlantsIsSkippedAndTurnedAway() throws {
+        let alpha = plant("Alpha")
+        let feed = reminder("Fertilize", for: [alpha])
+        let ref: JSONValue = .string(refs.ref(for: feed))
+        let rows = try [
+            propose(CareTools.deleteTask, ["task_ref": ref]),
+            propose(CareTools.markDone, ["task_refs": [ref]]),
+            propose(CareTools.snooze, ["task_refs": [ref], "days": 2]),
+            propose(CareTools.changeInterval, ["task_ref": ref, "count": 3, "unit": "week"]),
+        ].flatMap { $0 }
+        XCTAssertEqual(rows.first?.title, "Delete “Fertilize” for Alpha")
+
+        alpha.statusValue = .stapled
+        store.save()
+
+        XCTAssertEqual(rows.map { $0.precheck(context) }, ["it's already gone"]
+            + Array(repeating: "that reminder is gone or finished", count: 3))
+        XCTAssertFalse(feed.isDeleted)
+        XCTAssertEqual(feed.logs?.count ?? 0, 0)
+        XCTAssertNil(feed.snoozedUntil)
+        XCTAssertEqual(feed.intervalCount, 1)
+        // Proposed now, it's an error, never a "(whole household)" row.
+        XCTAssertNotNil(error(CareTools.deleteTask, ["task_ref": ref]))
+        XCTAssertNotNil(error(CareTools.markDone, ["task_refs": [ref]]))
+    }
+
+    func testSnoozeSkipsWhenTheDueDateMovedBeforeDoIt() throws {
+        let alpha = plant("Alpha"), beta = plant("Beta")
+        let rows = try propose(CareTools.snooze, ["task_refs": [.string(refs.ref(for: alpha.wateringTask!)),
+                                                                .string(refs.ref(for: beta.wateringTask!))], "days": 3])
+        XCTAssertNil(rows[0].precheck(context))
+
+        // The other phone snoozes Alpha and waters Beta after the card went up.
+        CareSchedule.snooze(alpha.wateringTask!, days: 2, now: now, calendar: calendar)
+        CareSchedule.markDone(beta.wateringTask!, by: partner, at: day(2026, 12, 2, hour: 10), household: store.household,
+                              context: store.context, persistence: store.persistence)
+        store.save()
+        let alphaDue = alpha.wateringTask?.snoozedUntil
+
+        XCTAssertEqual(rows.map { $0.precheck(context) }, ["its due date changed since", "its due date changed since"])
+        XCTAssertEqual(alpha.wateringTask?.snoozedUntil, alphaDue, "not snoozed on top")
+        XCTAssertNil(beta.wateringTask?.snoozedUntil)
+    }
+
+    func testAddTaskSkipsADuplicateThatAppearedButNotOneTheUserSawFlagged() throws {
+        let alpha = plant("Alpha"), beta = plant("Beta")
+        let ref: JSONValue = .string(refs.ref(for: alpha))
+        // Two calls in one batch both add "Mist" to Alpha: neither was flagged at propose.
+        let first = try propose(CareTools.addTask, ["plant_ref": ref, "name": "Mist", "count": 2, "unit": "day", "is_watering": false])
+        let second = try propose(CareTools.addTask, ["plant_ref": ref, "name": "mist", "count": 3, "unit": "day", "is_watering": false])
+        XCTAssertNil(first[0].warning)
+        XCTAssertNil(second[0].warning)
+        XCTAssertTrue(run(first[0]).hasPrefix("applied: added as "))
+        XCTAssertEqual(run(second[0]), "skipped: a reminder with that name already exists")
+        XCTAssertEqual(alpha.activeTasks.filter { $0.name?.lowercased() == "mist" }.count, 1)
+
+        // Flagged on the card and confirmed anyway: it goes through.
+        _ = reminder("Rotate", every: 1, .week, for: [beta])
+        let flagged = try propose(CareTools.addTask, ["plant_ref": .string(refs.ref(for: beta)), "name": "Rotate",
+                                                       "count": 2, "unit": "week", "is_watering": false])
+        XCTAssertNotNil(flagged[0].warning)
+        XCTAssertTrue(run(flagged[0]).hasPrefix("applied: added as "))
+        XCTAssertEqual(beta.activeTasks.filter { $0.name == "Rotate" }.count, 2)
+    }
+
     func testDeleteRejectsWateringAndRechecksWhenGone() throws {
         let alpha = plant("Alpha")
         XCTAssertEqual(error(CareTools.deleteTask, ["task_ref": .string(refs.ref(for: alpha.wateringTask!))])?.message,
@@ -463,7 +538,6 @@ final class AssistantCareToolsTests: XCTestCase {
         XCTAssertEqual(results["tu2"], "applied: deleted.")
         guard case .card(let done) = session.entries.first(where: { $0.id == cardID })?.kind else { return XCTFail("card gone") }
         XCTAssertEqual(done.outcome, .applied(count: 2, skipped: ["Water Beta: mark done: already done today by partner"]))
-        CareUndoMemory.shared.forget(alpha.wateringTask!, now: now)
     }
 
     func testCancelLeavesEverythingAsItWas() async throws {
