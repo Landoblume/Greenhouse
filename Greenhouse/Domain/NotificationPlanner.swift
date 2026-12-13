@@ -10,6 +10,10 @@ struct PlannedNotification: Equatable {
     /// The plant a tap should open, for photo check-ins. Travels in the
     /// notification's userInfo under `NotificationPlanner.plantIDKey`.
     var plantID: UUID? = nil
+    /// The plant a tap should open, for anniversaries. Travels in userInfo
+    /// under the same key, but without the check-in's camera actions, category
+    /// or thumbnail.
+    var opensPlantID: UUID? = nil
 }
 
 /// Turns care tasks and plant anniversaries into local notifications.
@@ -33,6 +37,8 @@ enum NotificationPlanner {
     static let defaultPhotoCheckInMonths = 6
     /// Notification ids for check-ins start with this; a tap on one opens the camera.
     static let photoCheckInPrefix = "photo-"
+    /// Notification ids for anniversaries start with this; a tap on one opens the plant.
+    static let anniversaryPrefix = "anniversary-"
     static let plantIDKey = "plantID"
     static let photoCheckInTitle = "Photo check-in 📸"
     /// The household gets at most one check-in on each of these days
@@ -456,10 +462,11 @@ enum NotificationPlanner {
                 body += " (combined \(Lineage.format(date)))"
             }
             return PlannedNotification(
-                id: "anniversary-\(plant.uuid?.uuidString ?? "")-\(year)",
+                id: "\(anniversaryPrefix)\(plant.uuid?.uuidString ?? "")-\(year)",
                 date: fire,
                 title: "Plant anniversary",
-                body: body
+                body: body,
+                opensPlantID: plant.uuid
             )
         }
         return nil
@@ -577,6 +584,9 @@ enum NotificationPlanner {
                         content.title = item.title
                         content.body = item.body
                         content.sound = .default
+                        if let plantID = item.opensPlantID {
+                            content.userInfo = [plantIDKey: plantID.uuidString]
+                        }
                         if let plantID = item.plantID {
                             content.userInfo = [plantIDKey: plantID.uuidString]
                             content.categoryIdentifier = checkInCategoryID(plantID: plantID)

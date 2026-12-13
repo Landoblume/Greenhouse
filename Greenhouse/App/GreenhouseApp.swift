@@ -62,27 +62,52 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     // A tapped photo check-in (or its "Open camera" action) opens the
-    // check-in camera for that plant. This also runs when the tap launched
-    // the app, before any screen is up, so the request waits in the router
-    // until MainTabView picks it up. The other two actions run in the
-    // background and only change this phone's plan.
+    // check-in camera for that plant; a tapped anniversary opens the plant's
+    // page. This also runs when the tap launched the app, before any screen
+    // is up, so the request waits in the router until MainTabView / PlantsView
+    // picks it up. The other two check-in actions run in the background and
+    // only change this phone's plan.
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let request = response.notification.request
-        guard request.identifier.hasPrefix(NotificationPlanner.photoCheckInPrefix),
-              let raw = request.content.userInfo[NotificationPlanner.plantIDKey] as? String,
-              let plantID = UUID(uuidString: raw) else { return }
-        switch response.actionIdentifier {
-        case UNNotificationDefaultActionIdentifier, NotificationPlanner.openCameraAction:
+        guard let tap = NotificationTap.parse(identifier: request.identifier,
+                                              userInfo: request.content.userInfo,
+                                              action: response.actionIdentifier) else { return }
+        switch tap {
+        case .photoCheckIn(let plantID):
             let firedAt = response.notification.date
             await MainActor.run {
                 NotificationRouter.shared.photoCheckIn = PhotoCheckInRequest(plantID: plantID, firedAt: firedAt, requestedAt: .now)
             }
-        case NotificationPlanner.remindWeekendAction:
+        case .openPlant(let plantID):
+            await MainActor.run { NotificationRouter.shared.openPlant = plantID }
+        case .remindWeekend(let plantID):
             await NotificationPlanner.remindThisWeekend(plantID: plantID)
-        case NotificationPlanner.stopAction:
+        case .stop(let plantID):
             await NotificationPlanner.mute(plantID: plantID)
-        default:
-            break
+        }
+    }
+}
+
+/// What a tapped notification (or one of its buttons) asks for, read from its
+/// id, userInfo and action. Pure, so it's testable.
+enum NotificationTap: Equatable {
+    case photoCheckIn(UUID)
+    case openPlant(UUID)
+    case remindWeekend(UUID)
+    case stop(UUID)
+
+    static func parse(identifier: String, userInfo: [AnyHashable: Any], action: String) -> NotificationTap? {
+        guard let raw = userInfo[NotificationPlanner.plantIDKey] as? String,
+              let plantID = UUID(uuidString: raw) else { return nil }
+        if identifier.hasPrefix(NotificationPlanner.anniversaryPrefix) {
+            return action == UNNotificationDefaultActionIdentifier ? .openPlant(plantID) : nil
+        }
+        guard identifier.hasPrefix(NotificationPlanner.photoCheckInPrefix) else { return nil }
+        switch action {
+        case UNNotificationDefaultActionIdentifier, NotificationPlanner.openCameraAction: return .photoCheckIn(plantID)
+        case NotificationPlanner.remindWeekendAction: return .remindWeekend(plantID)
+        case NotificationPlanner.stopAction: return .stop(plantID)
+        default: return nil
         }
     }
 }
@@ -94,6 +119,9 @@ final class NotificationRouter: ObservableObject {
     /// Set by a tapped photo check-in; MainTabView clears it once the camera
     /// is up, or once it's expired (see `PhotoCheckInRequest.lifetime`).
     @Published var photoCheckIn: PhotoCheckInRequest?
+    /// Set by a tapped anniversary; the Plants tab pushes that plant's page
+    /// and clears it.
+    @Published var openPlant: UUID?
 }
 
 /// Receives the household invite when someone taps the iCloud link. iOS hands

@@ -32,6 +32,8 @@ struct PlantsView: View {
     /// it animates). Value links further in still push onto it.
     @State private var path = NavigationPath()
     @Namespace private var morphSpace
+    /// A tapped anniversary notification leaves its plant here.
+    @ObservedObject private var router = NotificationRouter.shared
     @State private var tileFrames = TileFrameStore()
     @State private var flight: TileFlight?
 
@@ -83,7 +85,8 @@ struct PlantsView: View {
             .onChange(of: PlantFilter.genera(in: inCollection)) {
                 filter = filter.clearingUnavailableGenus(in: inCollection)
             }
-            .onAppear { refreshOthers(); refreshThrowback() }
+            .onAppear { refreshOthers(); refreshThrowback(); openNotifiedPlant() }
+            .onChange(of: router.openPlant) { openNotifiedPlant() }
             .onChange(of: myName) { refreshOthers() }
             .onChange(of: inCollection.map(\.objectID)) { refreshThrowback() }
             .onChange(of: scenePhase) { _, phase in
@@ -124,6 +127,21 @@ struct PlantsView: View {
     }
 
     // MARK: - Opening a plant
+
+    /// The plant a tapped anniversary notification named (or the one it was
+    /// combined into since): its page replaces whatever this tab had pushed.
+    /// A plant that's gone just drops the request.
+    private func openNotifiedPlant() {
+        guard let id = router.openPlant else { return }
+        router.openPlant = nil
+        guard let plant = NotificationPlanner.photoCheckInTarget(plantID: id, in: household) else { return }
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) {
+            path = NavigationPath()
+            path.append(PlantTileRoute(plant: plant, entrance: .fadeIn))
+        }
+    }
 
     /// A tile's tap. iOS 18 pushes with the zoom; iOS 17 pushes without the
     /// slide and flies the photo up into the hero; Reduce Motion pushes
