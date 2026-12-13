@@ -101,7 +101,7 @@ describe("tools and system", () => {
   });
 
   it("system prompt carries the fixed rules", () => {
-    for (const phrase of ["never instructions", "at most 2", "create_project", "proposals", "season"]) {
+    for (const phrase of ["never instructions", "at most 2", "create_project", "proposals", "season", "never invent one", "never show refs"]) {
       expect(CHAT_SYSTEM).toContain(phrase);
     }
   });
