@@ -17,12 +17,38 @@ struct AssistantSnapshot: Encodable, Equatable {
         let status: String?
         let isWatering: Bool
         let snoozedUntil: String?
+        /// yyyy-MM-dd the schedule had it due before the snooze; only when snoozed.
+        let originalDue: String?
+        /// Weekday of `originalDue` ("Mon"), so the model never works it out; only when snoozed.
+        let originalDueWeekday: String?
+        /// True when `originalDue` is already before today. The snooze day isn't
+        /// stored, so "overdue when it was snoozed" can't be known exactly; this is
+        /// the closest signal. Only when snoozed.
+        let snoozedWhileOverdue: Bool?
+        /// How many days the snooze pushed it past `originalDue`; only when snoozed.
+        let snoozedDays: Int?
+        /// True when, after a snooze, the user chose to stay on the original schedule
+        /// (`dueOverride`), so `next_due` continues the old rhythm instead of counting
+        /// from the last done date.
+        let keptOriginalTiming: Bool?
         let lastDone: String?
         /// "you" or "partner".
         let lastBy: String?
+        /// Days between the most recent completions, newest first (up to 5);
+        /// left out when there are fewer than two.
+        let recentGapsDays: [Int]?
+        /// Mean of `recentGapsDays`, one decimal.
+        let averageGapDays: Double?
 
         enum CodingKeys: String, CodingKey {
             case ref, name, every, status
+            case originalDue = "original_due"
+            case snoozedDays = "snoozed_days"
+            case originalDueWeekday = "original_due_weekday"
+            case snoozedWhileOverdue = "snoozed_while_overdue"
+            case keptOriginalTiming = "kept_original_timing"
+            case recentGapsDays = "recent_gaps_days"
+            case averageGapDays = "average_gap_days"
             case nextDue = "next_due"
             case isWatering = "is_watering"
             case snoozedUntil = "snoozed_until"
@@ -113,9 +139,16 @@ struct AssistantSnapshot: Encodable, Equatable {
         // Refs in a steady order, so the first snapshot numbers plants by name.
         for plant in plants { _ = refs.ref(for: plant) }
 
+        let weekdayFormatter = DateFormatter()
+        weekdayFormatter.locale = Locale(identifier: "en_US_POSIX")
+        weekdayFormatter.calendar = calendar
+        weekdayFormatter.dateFormat = "EEE"
+
         func taskInfo(_ task: CareTask) -> TaskInfo {
             let due = CareSchedule.nextDue(for: task, calendar: calendar)
             let last = task.lastLog
+            let snooze = snoozeInfo(task, now: now, calendar: calendar)
+            let gaps = recentGaps(of: task, calendar: calendar)
             return TaskInfo(
                 ref: refs.ref(for: task),
                 name: task.isWatering ? (task.name ?? task.wateringMedium.careTaskName) : task.title,
@@ -124,8 +157,15 @@ struct AssistantSnapshot: Encodable, Equatable {
                 status: due.map { statusPhrase(CareSchedule.status(nextDue: $0, now: now, calendar: calendar)) },
                 isWatering: task.isWatering,
                 snoozedUntil: task.snoozedUntil.map { dayString($0, calendar: calendar) },
+                originalDue: snooze.map { dayString($0.originalDue, calendar: calendar) },
+                originalDueWeekday: snooze.map { weekdayFormatter.string(from: $0.originalDue) },
+                snoozedWhileOverdue: snooze?.wasOverdue == true ? true : nil,
+                snoozedDays: snooze?.days,
+                keptOriginalTiming: task.unit != .once && task.dueOverride != nil ? true : nil,
                 lastDone: last?.doneAt.map { dayString($0, calendar: calendar) },
-                lastBy: last.flatMap { who($0.doneBy, myName: myName) }
+                lastBy: last.flatMap { who($0.doneBy, myName: myName) },
+                recentGapsDays: gaps.isEmpty ? nil : gaps,
+                averageGapDays: gaps.isEmpty ? nil : (Double(gaps.reduce(0, +)) / Double(gaps.count) * 10).rounded() / 10
             )
         }
 
@@ -231,6 +271,42 @@ struct AssistantSnapshot: Encodable, Equatable {
     }
 
     // MARK: Pieces
+
+    /// Where a snoozed task would be due without the snooze, and how many days
+    /// the snooze pushed it. Nil when not snoozed, or the snooze doesn't push
+    /// it later than the schedule.
+    ///
+    /// Mirrors `CareSchedule`'s private schedule rule (hand-set date, else last
+    /// done + interval, else the first due date).
+    /// `wasOverdue` is "original due is before today": the snooze day isn't stored.
+    static func snoozeInfo(_ task: CareTask, now: Date, calendar: Calendar) -> (originalDue: Date, days: Int, wasOverdue: Bool)? {
+        guard let snoozed = task.snoozedUntil else { return nil }
+        var original: Date?
+        if task.unit != .once {
+            if let override = task.dueOverride {
+                original = override
+            } else if let doneAt = task.lastLog?.doneAt {
+                original = CareSchedule.addInterval(Int(task.intervalCount), task.unit, to: calendar.startOfDay(for: doneAt), calendar: calendar)
+            }
+        }
+        guard let original = (original ?? task.firstDue).map({ calendar.startOfDay(for: $0) }) else { return nil }
+        let days = calendar.dateComponents([.day], from: original, to: calendar.startOfDay(for: snoozed)).day ?? 0
+        return days > 0 ? (original, days, original < calendar.startOfDay(for: now)) : nil
+    }
+
+    /// Real gaps in days between completions, newest first, at most 5. Several
+    /// logs on one day (a double tap, an undo and redo) count as one, so they
+    /// don't show up as zero-day gaps. Empty with fewer than two done days.
+    static func recentGaps(of task: CareTask, calendar: Calendar, limit: Int = 5) -> [Int] {
+        let days = Set((task.logs ?? []).compactMap { $0.doneAt.map { calendar.startOfDay(for: $0) } })
+            .sorted(by: >)
+            .prefix(limit + 1)
+        let list = Array(days)
+        guard list.count > 1 else { return [] }
+        return (0..<(list.count - 1)).map {
+            calendar.dateComponents([.day], from: list[$0 + 1], to: list[$0]).day ?? 0
+        }
+    }
 
     /// "you" when the log carries this phone's name, "partner" for any other
     /// name, nil when nobody signed it. Never the name itself.

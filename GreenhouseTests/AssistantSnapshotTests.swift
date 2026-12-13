@@ -223,6 +223,126 @@ final class AssistantSnapshotTests: XCTestCase {
         }
     }
 
+    // MARK: 1.7.1: snooze status and kept original timing
+
+    private func firstTask(_ snapshot: AssistantSnapshot, _ name: String) -> AssistantSnapshot.TaskInfo? {
+        snapshot.plants.first { $0.name == name }?.tasks.first
+    }
+
+    func testSnoozedTaskCarriesOriginalDueAndDaysPushed() {
+        let store = TestStore()
+        let future = store.plant(nickname: "Future", acquired: day(2026, 11, 30), waterEvery: 7) // due Dec 7 (a Monday)
+        CareSchedule.snooze(future.wateringTask!, days: 3, now: now)
+        let overdue = store.plant(nickname: "Overdue", acquired: day(2026, 11, 20), waterEvery: 7) // due Nov 27
+        CareSchedule.snooze(overdue.wateringTask!, days: 3, now: now) // from today: Dec 5
+        store.plant(nickname: "Plain", acquired: day(2026, 11, 30), waterEvery: 7)
+        store.save()
+
+        let snapshot = AssistantSnapshot.build(household: store.household, refs: RefTable(), myName: me, now: now)
+        let a = firstTask(snapshot, "Future")
+        XCTAssertEqual(a?.nextDue, "2026-12-10")
+        XCTAssertEqual(a?.originalDue, "2026-12-07")
+        XCTAssertEqual(a?.originalDueWeekday, "Mon")
+        XCTAssertNil(a?.snoozedWhileOverdue)
+        XCTAssertEqual(a?.snoozedDays, 3)
+        XCTAssertEqual(a?.snoozedUntil, "2026-12-10")
+        let b = firstTask(snapshot, "Overdue")
+        XCTAssertEqual(b?.originalDue, "2026-11-27")
+        XCTAssertEqual(b?.originalDueWeekday, "Fri")
+        XCTAssertEqual(b?.snoozedWhileOverdue, true)
+        XCTAssertEqual(b?.snoozedDays, 8)
+        let c = firstTask(snapshot, "Plain")
+        XCTAssertNil(c?.originalDue)
+        XCTAssertNil(c?.originalDueWeekday)
+        XCTAssertNil(c?.snoozedWhileOverdue)
+        XCTAssertNil(c?.snoozedDays)
+        XCTAssertNil(c?.keptOriginalTiming)
+
+        let text = String(data: snapshot.encoded(), encoding: .utf8)!
+        XCTAssertTrue(text.contains("\"original_due\":\"2026-12-07\""), text)
+        XCTAssertTrue(text.contains("\"snoozed_days\":3"), text)
+        XCTAssertTrue(text.contains("\"original_due_weekday\":\"Mon\""), text)
+        XCTAssertTrue(text.contains("\"snoozed_while_overdue\":true"), text)
+    }
+
+    func testSnoozeAfterKeepingOriginalTimingReportsThatDate() {
+        let store = TestStore()
+        let plant = store.plant(nickname: "Kept", acquired: day(2026, 11, 30), waterEvery: 7)
+        plant.wateringTask!.dueOverride = day(2026, 12, 4)
+        CareSchedule.snooze(plant.wateringTask!, days: 2, now: now)
+        store.save()
+        let task = firstTask(AssistantSnapshot.build(household: store.household, refs: RefTable(), myName: me, now: now), "Kept")
+        XCTAssertEqual(task?.keptOriginalTiming, true)
+        XCTAssertEqual(task?.originalDue, "2026-12-04")
+        XCTAssertEqual(task?.snoozedDays, 2)
+    }
+
+    func testKeptOriginalTimingIsFlagged() {
+        let store = TestStore()
+        let plant = store.plant(nickname: "Kept", acquired: day(2026, 11, 30), waterEvery: 7)
+        store.plant(nickname: "Auto", acquired: day(2026, 11, 30), waterEvery: 7)
+        plant.wateringTask!.dueOverride = day(2026, 12, 4)
+        store.save()
+        let snapshot = AssistantSnapshot.build(household: store.household, refs: RefTable(), myName: me, now: now)
+        let hand = firstTask(snapshot, "Kept")
+        XCTAssertEqual(hand?.keptOriginalTiming, true)
+        XCTAssertEqual(hand?.nextDue, "2026-12-04")
+        XCTAssertNil(hand?.snoozedDays)
+        XCTAssertNil(firstTask(snapshot, "Auto")?.keptOriginalTiming)
+        XCTAssertTrue(String(data: snapshot.encoded(), encoding: .utf8)!.contains("\"kept_original_timing\":true"))
+    }
+
+    // MARK: 1.7.1: real recent gaps
+
+    func testRecentGapsAndAverage() {
+        let store = TestStore()
+        let plant = store.plant(nickname: "Hoya", acquired: day(2026, 9, 1), waterEvery: 7)
+        // Seven waterings: gaps (newest first) 20, 19, 18, 20, 19, 21; only the last 5 count.
+        var date = day(2026, 7, 1)
+        for gap in [21, 19, 20, 18, 19, 20] {
+            CareSchedule.markDone(plant.wateringTask!, by: me, at: date, household: store.household,
+                                  context: store.context, persistence: store.persistence)
+            date = Calendar.current.date(byAdding: .day, value: gap, to: date)!
+        }
+        CareSchedule.markDone(plant.wateringTask!, by: me, at: date, household: store.household,
+                              context: store.context, persistence: store.persistence)
+        store.save()
+
+        let task = firstTask(AssistantSnapshot.build(household: store.household, refs: RefTable(), myName: me, now: now), "Hoya")
+        XCTAssertEqual(task?.recentGapsDays, [20, 19, 18, 20, 19])
+        XCTAssertEqual(task?.averageGapDays, 19.2)
+    }
+
+    func testGapsWithNoOrOneLog() {
+        let store = TestStore()
+        store.plant(nickname: "Never", acquired: day(2026, 11, 30), waterEvery: 7)
+        let once = store.plant(nickname: "Once", acquired: day(2026, 11, 1), waterEvery: 7)
+        CareSchedule.markDone(once.wateringTask!, by: me, at: day(2026, 11, 10), household: store.household,
+                              context: store.context, persistence: store.persistence)
+        store.save()
+        let snapshot = AssistantSnapshot.build(household: store.household, refs: RefTable(), myName: me, now: now)
+        for name in ["Never", "Once"] {
+            let task = firstTask(snapshot, name)
+            XCTAssertNil(task?.recentGapsDays, name)
+            XCTAssertNil(task?.averageGapDays, name)
+        }
+        let text = String(data: snapshot.encoded(), encoding: .utf8)!
+        XCTAssertFalse(text.contains("recent_gaps_days"), text)
+    }
+
+    func testSameDayLogsDoNotMakeZeroGaps() {
+        let store = TestStore()
+        let plant = store.plant(nickname: "Twice", acquired: day(2026, 11, 1), waterEvery: 7)
+        for date in [day(2026, 11, 10), day(2026, 11, 17), day(2026, 11, 17), day(2026, 11, 24)] {
+            CareSchedule.markDone(plant.wateringTask!, by: me, at: date, household: store.household,
+                                  context: store.context, persistence: store.persistence)
+        }
+        store.save()
+        let task = firstTask(AssistantSnapshot.build(household: store.household, refs: RefTable(), myName: me, now: now), "Twice")
+        XCTAssertEqual(task?.recentGapsDays, [7, 7])
+        XCTAssertEqual(task?.averageGapDays, 7)
+    }
+
     // MARK: Refs
 
     func testRefsAreStableForTheConversation() {

@@ -105,4 +105,29 @@ describe("tools and system", () => {
       expect(CHAT_SYSTEM).toContain(phrase);
     }
   });
+
+  it("system prompt explains the snooze, kept-timing and gap fields", () => {
+    for (const phrase of [
+      "snoozed_days",
+      "original_due",
+      "original_due_weekday",
+      "snoozed 3 days, originally due Tue",
+      "snoozed_while_overdue",
+      "snoozed to <snoozed_until>, was due <original_due>",
+      "kept_original_timing",
+      "continues the old rhythm",
+      "recent_gaps_days",
+      "average_gap_days",
+      "When the user asks about a plant's care or schedule, or asks for a review",
+      "at least 3 recent gaps on the same side of the interval",
+      "at least 20% or 2 days",
+      "Late waterings alone aren't a reason to lengthen an interval",
+      "Don't add interval suggestions to unrelated questions",
+      "suggest change_interval",
+      "review the watering schedule",
+      "call change_interval for each of them in the same reply, so they show up as one card",
+    ]) {
+      expect(CHAT_SYSTEM).toContain(phrase);
+    }
+  });
 });
