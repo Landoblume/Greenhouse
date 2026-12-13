@@ -133,8 +133,11 @@ struct MainTabView: View {
                 Persistence.shared.save(context)
             }
             openPhotoCheckIn()
+            if router.openPlant != nil { tab = 0 }
         }
         .onChange(of: router.photoCheckIn) { openPhotoCheckIn() }
+        // A tapped anniversary: show the Plants tab, which pushes the plant.
+        .onChange(of: router.openPlant) { _, id in if id != nil { tab = 0 } }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { openPhotoCheckIn() }
         }
