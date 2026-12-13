@@ -1,10 +1,13 @@
 // The /care-tip endpoint's input checks and prompt. Kept free of Worker and
 // SDK imports so the tests can run it directly.
 
+import { parseModelChoice, type ModelChoice } from "./models";
+
 export const MEDIUMS = ["soil", "water", "leca", "sphagnum"] as const;
 export const SEASONS = ["winter", "spring", "summer", "fall"] as const;
 
 export type CareTipRequest = {
+  model: ModelChoice;
   species: string;
   medium: (typeof MEDIUMS)[number];
   season: (typeof SEASONS)[number];
@@ -16,6 +19,9 @@ export type CareTipRequest = {
 export function parseCareTip(body: unknown): CareTipRequest | { error: string } {
   if (typeof body !== "object" || body === null) return { error: "Expected a JSON object." };
   const b = body as Record<string, unknown>;
+
+  const model = parseModelChoice(b.model);
+  if (typeof model !== "string") return model;
 
   const species = typeof b.species === "string" ? b.species.trim() : "";
   if (species.length === 0 || species.length > 80) return { error: "species must be 1-80 characters." };
@@ -34,6 +40,7 @@ export function parseCareTip(body: unknown): CareTipRequest | { error: string } 
   }
 
   return {
+    model,
     species,
     medium: medium as CareTipRequest["medium"],
     season: b.season as CareTipRequest["season"],
