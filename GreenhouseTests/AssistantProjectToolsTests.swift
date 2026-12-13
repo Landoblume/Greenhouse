@@ -36,6 +36,7 @@ final class AssistantProjectToolsTests: XCTestCase {
 
         XCTAssertEqual(changes.count, 1, "one card row")
         let row = changes[0]
+        XCTAssertEqual(row.kind, .project)
         XCTAssertEqual(row.title, "New project: Repot the fern shelf")
         let detail = try XCTUnwrap(row.detail)
         for expected in ["Fernie", "1. Soak the roots", "3. Water in", "Terracotta pot: \(ProjectSummary.money(18.5))",
