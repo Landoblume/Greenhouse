@@ -80,6 +80,5 @@ struct AssistantToast: View {
             .padding(.horizontal, GH.Space.screen)
             .transition(reduceMotion ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
             .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.updatesFrequently)
     }
 }

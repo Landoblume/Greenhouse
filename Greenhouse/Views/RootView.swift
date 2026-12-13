@@ -109,6 +109,7 @@ struct MainTabView: View {
             if let assistantToast {
                 AssistantToast(text: assistantToast)
                     .padding(.bottom, tabBarHeight + GH.Space.s)
+                    .allowsHitTesting(false)
                     .task {
                         try? await Task.sleep(for: .seconds(3))
                         withAnimation { self.assistantToast = nil }
@@ -151,10 +152,10 @@ struct MainTabView: View {
     }
 
     private func hideAssistantButton() {
-        withAnimation {
-            showAssistantButton = false
-            assistantToast = AssistantEntry.hiddenToast
-        }
+        // @AppStorage picks up the change to the same key.
+        AssistantEntry.hideButton()
+        withAnimation { assistantToast = AssistantEntry.hiddenToast }
+        AccessibilityNotification.Announcement(AssistantEntry.hiddenToast).post()
     }
 
     /// Opens the check-in camera for the plant a tapped check-in named, or
