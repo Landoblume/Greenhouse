@@ -36,6 +36,10 @@ struct MainTabView: View {
     /// True while the check-in camera is on screen.
     @State private var checkInShowing = false
     @StateObject private var keyboard = KeyboardWatcher()
+    @AppStorage(AssistantKey.showButton) private var showAssistantButton = true
+    /// The one assistant sheet: the floating button and the Settings row both open it.
+    @State private var assistantOpen = false
+    @State private var assistantToast: String?
     /// Measured height of the floating tab bar, including its bottom padding.
     @State private var tabBarHeight: CGFloat = 0
     #if DEBUG
@@ -56,7 +60,10 @@ struct MainTabView: View {
         // position and navigation stack); its own bar is hidden and the
         // floating glass bar below drives the selection instead. Each screen
         // reserves the bar's height at its own bottom edge.
-        let inset = keyboard.isVisible ? 0 : tabBarHeight
+        // The floating assistant button sits above the bar, so scroll content
+        // clears it too while it shows. Every screen (and anything pushed on
+        // it) reads this one inset through `.ghTabBarClearance()`.
+        let inset = keyboard.isVisible ? 0 : tabBarHeight + (showAssistantButton ? AssistantButton.size + GH.Space.s : 0)
         TabView(selection: $tab) {
             PlantsView(household: household)
                 .ghTabBarInset(inset)
@@ -86,6 +93,34 @@ struct MainTabView: View {
                 .animation(.easeOut(duration: 0.2), value: keyboard.isVisible)
                 .ignoresSafeArea(.keyboard)
         }
+        .overlay(alignment: .bottomTrailing) {
+            // Same fade as the tab bar. Hiding it is never a dead end: the
+            // Settings tab has an Assistant row that opens the same chat.
+            if showAssistantButton {
+                AssistantButton(open: { assistantOpen = true }, hide: hideAssistantButton)
+                    .padding(.trailing, GH.Space.screen)
+                    .padding(.bottom, tabBarHeight + GH.Space.s)
+                    .opacity(keyboard.isVisible ? 0 : 1)
+                    .allowsHitTesting(!keyboard.isVisible)
+                    .accessibilityHidden(keyboard.isVisible)
+                    .animation(.easeOut(duration: 0.2), value: keyboard.isVisible)
+                    .ignoresSafeArea(.keyboard)
+                    .transition(.opacity)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let assistantToast {
+                AssistantToast(text: assistantToast)
+                    .padding(.bottom, tabBarHeight + GH.Space.s)
+                    .allowsHitTesting(false)
+                    .task {
+                        try? await Task.sleep(for: .seconds(3))
+                        withAnimation { self.assistantToast = nil }
+                    }
+            }
+        }
+        .environment(\.openAssistant, { assistantOpen = true })
+        .sheet(isPresented: $assistantOpen) { AssistantChatView() }
         .onAppear {
             #if DEBUG
             // Demo runs are for simulator screenshots: no permission alert on top.
@@ -117,6 +152,13 @@ struct MainTabView: View {
         #if DEBUG
         .background { DebugSampleLauncher() }
         #endif
+    }
+
+    private func hideAssistantButton() {
+        // @AppStorage picks up the change to the same key.
+        AssistantEntry.hideButton()
+        withAnimation { assistantToast = AssistantEntry.hiddenToast }
+        AccessibilityNotification.Announcement(AssistantEntry.hiddenToast).post()
     }
 
     /// Opens the check-in camera for the plant a tapped check-in named, or
