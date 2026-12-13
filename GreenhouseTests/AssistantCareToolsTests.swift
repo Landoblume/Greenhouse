@@ -84,6 +84,7 @@ final class AssistantCareToolsTests: XCTestCase {
         XCTAssertEqual(rows.map(\.title), ["Water Alpha: mark done", "Fertilize for Beta: mark done"], "one row each, duplicates dropped")
         XCTAssertEqual(rows[0].detail, "Next due " + Lineage.format(day(2026, 12, 9, hour: 0)))
         XCTAssertFalse(rows.contains(where: \.destructive))
+        XCTAssertEqual(rows.map(\.kind), [.done, .done])
         XCTAssertNil(rows[0].warning)
         XCTAssertEqual(count("CareLog"), 0, "proposing changes nothing")
 
@@ -165,6 +166,7 @@ final class AssistantCareToolsTests: XCTestCase {
         let rows = try propose(CareTools.snooze, ["task_refs": [.string(refs.ref(for: feed))], "days": 3])
         XCTAssertEqual(rows.map(\.title), ["Fertilize for Alpha: snooze 3 days"])
         XCTAssertEqual(rows[0].detail, "Next due " + Lineage.format(day(2026, 12, 8, hour: 0)))
+        XCTAssertEqual(rows[0].kind, .snooze)
         XCTAssertNil(feed.snoozedUntil, "proposing changes nothing")
 
         XCTAssertEqual(run(rows[0]), "applied: snoozed; next due 2026-12-08.")
@@ -209,6 +211,7 @@ final class AssistantCareToolsTests: XCTestCase {
         let rows = try propose(CareTools.changeInterval, ["task_ref": .string(refs.ref(for: water)), "count": 2, "unit": "week"])
         XCTAssertEqual(rows.map(\.title), ["Water Alpha: every 2 weeks"])
         XCTAssertEqual(rows[0].detail, "Was every 7 days")
+        XCTAssertEqual(rows[0].kind, .interval)
         XCTAssertEqual(water.intervalCount, 7, "proposing changes nothing")
 
         XCTAssertEqual(run(rows[0]), "applied: now every 2 weeks; next due 2026-12-11.")
@@ -252,6 +255,7 @@ final class AssistantCareToolsTests: XCTestCase {
                                                     "count": 3, "unit": "day", "is_watering": false])
         XCTAssertEqual(rows.map(\.title), ["Alpha: add “Mist leaves”, every 3 days"])
         XCTAssertEqual(rows[0].detail, "First due today")
+        XCTAssertEqual(rows[0].kind, .add)
         XCTAssertNil(rows[0].warning)
         XCTAssertEqual(count("CareTask"), 1, "proposing changes nothing")
 
@@ -332,6 +336,7 @@ final class AssistantCareToolsTests: XCTestCase {
         let rows = try propose(CareTools.deleteTask, ["task_ref": .string(refs.ref(for: feed))])
         XCTAssertEqual(rows.count, 1)
         XCTAssertTrue(rows[0].destructive)
+        XCTAssertEqual(rows[0].kind, .delete)
         XCTAssertEqual(rows[0].title, "Delete “Fertilize” for Alpha, Beta")
         XCTAssertEqual(rows[0].detail, "Its 1 care entry goes with it")
 

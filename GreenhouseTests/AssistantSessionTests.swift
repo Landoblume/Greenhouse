@@ -99,6 +99,7 @@ final class AssistantSessionTests: XCTestCase {
                 return ProposedChange(
                     title: "\(task.title): mark done",
                     detail: "Logged as you",
+                    kind: .done,
                     precheck: { live in
                         CareSchedule.canUndoDone(task, now: live.now, calendar: live.calendar) ? "already done today" : nil
                     },
@@ -289,6 +290,7 @@ final class AssistantSessionTests: XCTestCase {
         guard case .card(let card) = session.entries.last?.kind else { return XCTFail("no card") }
         XCTAssertEqual(session.entries.last?.id, cardID)
         XCTAssertEqual(card.rows.map(\.title), ["Water Alpha: mark done", "Water Beta: mark done", "Water Gamma: mark done"])
+        XCTAssertEqual(card.rows.map(\.kind), [.done, .done, .done], "the card rows carry each change's kind")
         XCTAssertEqual(card.confirmTitle, "Apply all")
         XCTAssertNil(card.outcome)
         XCTAssertEqual(logCount(), 0)
