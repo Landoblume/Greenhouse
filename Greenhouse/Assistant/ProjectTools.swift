@@ -35,7 +35,8 @@ enum ProjectTools {
 
         let total = supplies.reduce(0) { $0 + $1.cost }
         var warning: String?
-        if budget > 0, total > budget {
+        // Whole cents, so 1.10 + 2.20 against a 3.30 budget isn't "over" by float noise.
+        if budget > 0, (total * 100).rounded() > (budget * 100).rounded() {
             warning = "Supplies come to \(ProjectSummary.money(total)), over the \(ProjectSummary.money(budget)) budget."
         }
 

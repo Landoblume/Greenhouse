@@ -60,6 +60,16 @@ final class AssistantProjectToolsTests: XCTestCase {
         XCTAssertNil(unset[0].warning, "no budget set, nothing to be over")
     }
 
+    func testFloatNoiseIsNotOverBudget() throws {
+        let store = TestStore()
+        let supplies: [JSONValue] = [["name": "Pot", "cost": 1.1], ["name": "Mix", "cost": 2.2]]
+        let changes = try ProjectTools.createProject.propose(input(budget: 3.3, supplies: supplies), RefTable(), toolContext(store)).get()
+        XCTAssertNil(changes[0].warning, "1.1 + 2.2 is 3.30 in cents, not over a 3.30 budget")
+
+        let over = try ProjectTools.createProject.propose(input(budget: 3.29, supplies: supplies), RefTable(), toolContext(store)).get()
+        XCTAssertNotNil(over[0].warning, "a cent over still warns")
+    }
+
     func testProposingSavesNothingAndDoItCreatesTheProject() throws {
         let store = TestStore()
         let fern = store.plant(nickname: "Fernie", acquired: day(2026, 11, 1))
