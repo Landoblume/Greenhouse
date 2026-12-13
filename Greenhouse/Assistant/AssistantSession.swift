@@ -20,6 +20,7 @@ final class AssistantSession: ObservableObject {
     nonisolated static let maxToolRounds = 8
     /// The Worker turns away more messages than this; older ones are left out.
     nonisolated static let maxMessages = 40
+    nonisolated static let noHouseholdLine = "Set up your greenhouse first, then ask away."
 
     // MARK: What the chat shows
 
@@ -129,7 +130,7 @@ final class AssistantSession: ObservableObject {
             return
         }
         guard makeContext() != nil else {
-            notice = "Set up your greenhouse first, then ask away."
+            notice = Self.noHouseholdLine
             return
         }
         notice = nil
@@ -247,7 +248,14 @@ final class AssistantSession: ObservableObject {
                 notice = "That took too many steps. Try asking a simpler way."
                 return
             }
-            guard let context = makeContext() else { return }
+            guard let context = makeContext() else {
+                // The household went away mid-loop: the tool calls can't be
+                // answered, so drop them rather than leave the history ending on
+                // a tool_use with no results (every later send would fail).
+                rollBackUnfinishedRound()
+                notice = Self.noHouseholdLine
+                return
+            }
 
             var results: [String: ToolOutput] = [:]
             var rows: [PendingBatch.Row] = []
