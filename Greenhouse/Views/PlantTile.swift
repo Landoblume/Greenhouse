@@ -19,8 +19,11 @@ struct PlantTile: View {
     private var inProject: Bool { Plans.isInActiveProject(plant) }
 
     var body: some View {
+        // Today is this plant's anniversary: a gift badge, and a quiet puff of
+        // confetti the first time it shows that day. Worked out once per redraw.
+        let birthday = PlantPage.birthday(of: plant)
         VStack(alignment: .leading, spacing: GH.Space.xs) {
-            photo
+            photo(birthday: birthday)
             VStack(alignment: .leading, spacing: 0) {
                 Text(plant.displayName)
                     .font(.ghRounded(.headline))
@@ -48,7 +51,7 @@ struct PlantTile: View {
         .contentShape(RoundedRectangle(cornerRadius: GH.Radius.tile, style: .continuous))
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: GH.Radius.tile, style: .continuous))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityLabel)
+        .accessibilityLabel(accessibilityLabel(birthday: birthday))
         .accessibilityHint("Opens the plant")
         .redrawsOnRelatedChanges(plant)
         .redrawsOnWateringChanges(plant)
@@ -58,19 +61,20 @@ struct PlantTile: View {
 
     /// "Monty, Monstera deliciosa, watering due today, last watered 5 days ago,
     /// Combined, in a project".
-    private var accessibilityLabel: String {
+    private func accessibilityLabel(birthday: PlantPage.Birthday?) -> String {
         var parts = [plant.displayName]
         if let latin = plant.scientificName, !latin.isEmpty, latin != plant.displayName { parts.append(latin) }
         if let watering = plant.wateringTask, let status = CareSchedule.status(of: watering) {
             parts.append((plant.mediumValue == .soil ? "watering " : plant.mediumValue.careTaskName.lowercased() + " ") + status.label.prefix(1).lowercased() + status.label.dropFirst())
         }
         if let days = lastWateredDays { parts.append(LastWatered.spoken(days: days, medium: plant.mediumValue)) }
+        if let birthday { parts.append("anniversary today, \(birthday.years) year\(birthday.years == 1 ? "" : "s")") }
         if isCombined { parts.append("Combined") }
         if inProject { parts.append("in a project") }
         return parts.joined(separator: ", ")
     }
 
-    private var photo: some View {
+    private func photo(birthday: PlantPage.Birthday?) -> some View {
         Color.clear
             .frame(height: photoHeight)
             .frame(maxWidth: .infinity)
@@ -88,10 +92,20 @@ struct PlantTile: View {
                     .accessibilityHidden(true)
             }
             .clipShape(RoundedRectangle(cornerRadius: GH.Radius.tile, style: .continuous))
-            .overlay(alignment: .topLeading) {
-                if showsCareBadge, let watering = plant.wateringTask {
-                    WateringChipView(task: watering, medium: plant.mediumValue).padding(10)
-                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .overlay(alignment: .top) {
+                // One row, so a long watering chip drops to its short label
+                // when the anniversary gift needs the room.
+                let watering = showsCareBadge ? plant.wateringTask : nil
+                if watering != nil || birthday != nil {
+                    HStack(alignment: .top, spacing: GH.Space.xs) {
+                        if let watering {
+                            WateringChipView(task: watering, medium: plant.mediumValue).layoutPriority(1)
+                        }
+                        Spacer(minLength: 0)
+                        if birthday != nil { AnniversaryBadge(plantID: plant.uuid) }
+                    }
+                    .padding(10)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 }
             }
             .overlay(alignment: .bottom) {
@@ -149,6 +163,45 @@ struct PlantTile: View {
         let middle = proxy.frame(in: .scrollView).midY
         let progress = min(1, max(0, middle / viewport))
         return (progress - 0.5) * 24
+    }
+}
+
+/// The small gift on an anniversary tile. The first time the tile shows that
+/// day (`ConfettiDayLedger`), a few bits of confetti drift in beside it and
+/// fade, about 1.3 s in all. Nothing moves under Reduce Motion.
+struct AnniversaryBadge: View {
+    let plantID: UUID?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var phase: ConfettiCanvas.Phase = .hidden
+
+    private static let puffSize = CGSize(width: 64, height: 52)
+    private static let startDelay = 0.2
+    private static let fall = 0.9
+    private static let fadeOutAfter = 0.95
+
+    var body: some View {
+        Image(systemName: "gift.fill")
+            .font(.caption.weight(.bold))
+            .foregroundStyle(GH.Palette.terraInk)
+            .frame(width: 28, height: 28)
+            .background(GH.Palette.terraSoft, in: Circle())
+            .overlay(alignment: .topTrailing) {
+                // Under the gift, spilling toward the tile's middle.
+                ConfettiCanvas(pieces: ConfettiPiece.puff, phase: phase, distance: 14,
+                               fall: Self.fall, startDelay: Self.startDelay, fadeOutAfter: Self.fadeOutAfter)
+                    .frame(width: Self.puffSize.width, height: Self.puffSize.height)
+                    .offset(x: 8, y: 22)
+                    .allowsHitTesting(false)
+            }
+            .accessibilityHidden(true)
+            .task {
+                guard phase == .hidden else { return }
+                let plays = ConfettiDayLedger.shouldPlay(key: ConfettiDayLedger.tileKey, plantID: plantID)
+                guard plays, !reduceMotion else { return }
+                phase = .falling(since: .now)
+                try? await Task.sleep(for: .seconds(Self.startDelay + Self.fadeOutAfter + 0.4))
+                phase = .hidden
+            }
     }
 }
 
