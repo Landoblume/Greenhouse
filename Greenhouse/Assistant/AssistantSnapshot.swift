@@ -17,12 +17,28 @@ struct AssistantSnapshot: Encodable, Equatable {
         let status: String?
         let isWatering: Bool
         let snoozedUntil: String?
+        /// yyyy-MM-dd the schedule had it due before the snooze; only when snoozed.
+        let originalDue: String?
+        /// How many days the snooze pushed it past `originalDue`; only when snoozed.
+        let snoozedDays: Int?
+        /// True when the due date was set by hand (a one-off date, not last done + interval).
+        let dueSetByHand: Bool?
         let lastDone: String?
         /// "you" or "partner".
         let lastBy: String?
+        /// Days between the most recent completions, newest first (up to 5);
+        /// left out when there are fewer than two.
+        let recentGapsDays: [Int]?
+        /// Mean of `recentGapsDays`, one decimal.
+        let averageGapDays: Double?
 
         enum CodingKeys: String, CodingKey {
             case ref, name, every, status
+            case originalDue = "original_due"
+            case snoozedDays = "snoozed_days"
+            case dueSetByHand = "due_set_by_hand"
+            case recentGapsDays = "recent_gaps_days"
+            case averageGapDays = "average_gap_days"
             case nextDue = "next_due"
             case isWatering = "is_watering"
             case snoozedUntil = "snoozed_until"
@@ -116,6 +132,8 @@ struct AssistantSnapshot: Encodable, Equatable {
         func taskInfo(_ task: CareTask) -> TaskInfo {
             let due = CareSchedule.nextDue(for: task, calendar: calendar)
             let last = task.lastLog
+            let snooze = snoozeInfo(task, calendar: calendar)
+            let gaps = recentGaps(of: task, calendar: calendar)
             return TaskInfo(
                 ref: refs.ref(for: task),
                 name: task.isWatering ? (task.name ?? task.wateringMedium.careTaskName) : task.title,
@@ -124,8 +142,13 @@ struct AssistantSnapshot: Encodable, Equatable {
                 status: due.map { statusPhrase(CareSchedule.status(nextDue: $0, now: now, calendar: calendar)) },
                 isWatering: task.isWatering,
                 snoozedUntil: task.snoozedUntil.map { dayString($0, calendar: calendar) },
+                originalDue: snooze.map { dayString($0.originalDue, calendar: calendar) },
+                snoozedDays: snooze?.days,
+                dueSetByHand: task.unit != .once && task.dueOverride != nil ? true : nil,
                 lastDone: last?.doneAt.map { dayString($0, calendar: calendar) },
-                lastBy: last.flatMap { who($0.doneBy, myName: myName) }
+                lastBy: last.flatMap { who($0.doneBy, myName: myName) },
+                recentGapsDays: gaps.isEmpty ? nil : gaps,
+                averageGapDays: gaps.isEmpty ? nil : (Double(gaps.reduce(0, +)) / Double(gaps.count) * 10).rounded() / 10
             )
         }
 
@@ -231,6 +254,41 @@ struct AssistantSnapshot: Encodable, Equatable {
     }
 
     // MARK: Pieces
+
+    /// Where a snoozed task would be due without the snooze, and how many days
+    /// the snooze pushed it. Nil when not snoozed, or the snooze doesn't push
+    /// it later than the schedule.
+    ///
+    /// Mirrors `CareSchedule`'s private schedule rule (hand-set date, else last
+    /// done + interval, else the first due date).
+    static func snoozeInfo(_ task: CareTask, calendar: Calendar) -> (originalDue: Date, days: Int)? {
+        guard let snoozed = task.snoozedUntil else { return nil }
+        var original: Date?
+        if task.unit != .once {
+            if let override = task.dueOverride {
+                original = override
+            } else if let doneAt = task.lastLog?.doneAt {
+                original = CareSchedule.addInterval(Int(task.intervalCount), task.unit, to: calendar.startOfDay(for: doneAt), calendar: calendar)
+            }
+        }
+        guard let original = (original ?? task.firstDue).map({ calendar.startOfDay(for: $0) }) else { return nil }
+        let days = calendar.dateComponents([.day], from: original, to: calendar.startOfDay(for: snoozed)).day ?? 0
+        return days > 0 ? (original, days) : nil
+    }
+
+    /// Real gaps in days between completions, newest first, at most 5. Several
+    /// logs on one day (a double tap, an undo and redo) count as one, so they
+    /// don't show up as zero-day gaps. Empty with fewer than two done days.
+    static func recentGaps(of task: CareTask, calendar: Calendar, limit: Int = 5) -> [Int] {
+        let days = Set((task.logs ?? []).compactMap { $0.doneAt.map { calendar.startOfDay(for: $0) } })
+            .sorted(by: >)
+            .prefix(limit + 1)
+        let list = Array(days)
+        guard list.count > 1 else { return [] }
+        return (0..<(list.count - 1)).map {
+            calendar.dateComponents([.day], from: list[$0 + 1], to: list[$0]).day ?? 0
+        }
+    }
 
     /// "you" when the log carries this phone's name, "partner" for any other
     /// name, nil when nobody signed it. Never the name itself.
