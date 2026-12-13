@@ -15,6 +15,13 @@ struct ToolContext {
 
 // MARK: - Write tools
 
+/// What a proposed change does, so its confirm-card row can look the part
+/// (its own symbol and color). `.generic` is the default for call sites that
+/// don't say.
+enum ChangeKind: Equatable {
+    case generic, done, snooze, interval, add, delete, project
+}
+
 /// One change a write tool proposes: a row on the confirm card. Nothing
 /// happens until the user taps Do it / Apply all; then `precheck` runs
 /// against live data and, if it has no objection, `apply`.
@@ -26,6 +33,8 @@ struct ProposedChange: Identifiable {
     var detail: String?
     /// Drawn red (deleting something).
     var destructive: Bool = false
+    /// Picks the row's symbol and color on the confirm card. Looks only.
+    var kind: ChangeKind = .generic
     /// A heads-up shown under the row ("Supplies come to $80, over the $50 budget").
     var warning: String?
     /// Why this row should be skipped now (say, someone already did it

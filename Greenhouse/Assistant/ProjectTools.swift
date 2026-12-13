@@ -53,6 +53,7 @@ enum ProjectTools {
         let change = ProposedChange(
             title: "New project: \(title)",
             detail: detail(plants: plants, steps: steps, supplies: supplies, total: total, budget: budget, notes: notes),
+            kind: .project,
             warning: warning,
             // No precheck: a project with fewer plants (or none) is still worth making.
             apply: { context in
