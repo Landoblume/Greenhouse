@@ -223,7 +223,7 @@ final class AssistantSnapshotTests: XCTestCase {
         }
     }
 
-    // MARK: 1.7.1: snooze status and hand-set dates
+    // MARK: 1.7.1: snooze status and kept original timing
 
     private func firstTask(_ snapshot: AssistantSnapshot, _ name: String) -> AssistantSnapshot.TaskInfo? {
         snapshot.plants.first { $0.name == name }?.tasks.first
@@ -242,46 +242,54 @@ final class AssistantSnapshotTests: XCTestCase {
         let a = firstTask(snapshot, "Future")
         XCTAssertEqual(a?.nextDue, "2026-12-10")
         XCTAssertEqual(a?.originalDue, "2026-12-07")
+        XCTAssertEqual(a?.originalDueWeekday, "Mon")
+        XCTAssertNil(a?.snoozedWhileOverdue)
         XCTAssertEqual(a?.snoozedDays, 3)
         XCTAssertEqual(a?.snoozedUntil, "2026-12-10")
         let b = firstTask(snapshot, "Overdue")
         XCTAssertEqual(b?.originalDue, "2026-11-27")
+        XCTAssertEqual(b?.originalDueWeekday, "Fri")
+        XCTAssertEqual(b?.snoozedWhileOverdue, true)
         XCTAssertEqual(b?.snoozedDays, 8)
         let c = firstTask(snapshot, "Plain")
         XCTAssertNil(c?.originalDue)
+        XCTAssertNil(c?.originalDueWeekday)
+        XCTAssertNil(c?.snoozedWhileOverdue)
         XCTAssertNil(c?.snoozedDays)
-        XCTAssertNil(c?.dueSetByHand)
+        XCTAssertNil(c?.keptOriginalTiming)
 
         let text = String(data: snapshot.encoded(), encoding: .utf8)!
         XCTAssertTrue(text.contains("\"original_due\":\"2026-12-07\""), text)
         XCTAssertTrue(text.contains("\"snoozed_days\":3"), text)
+        XCTAssertTrue(text.contains("\"original_due_weekday\":\"Mon\""), text)
+        XCTAssertTrue(text.contains("\"snoozed_while_overdue\":true"), text)
     }
 
-    func testSnoozeOnAHandSetDateReportsThatDate() {
+    func testSnoozeAfterKeepingOriginalTimingReportsThatDate() {
         let store = TestStore()
-        let plant = store.plant(nickname: "Hand", acquired: day(2026, 11, 30), waterEvery: 7)
+        let plant = store.plant(nickname: "Kept", acquired: day(2026, 11, 30), waterEvery: 7)
         plant.wateringTask!.dueOverride = day(2026, 12, 4)
         CareSchedule.snooze(plant.wateringTask!, days: 2, now: now)
         store.save()
-        let task = firstTask(AssistantSnapshot.build(household: store.household, refs: RefTable(), myName: me, now: now), "Hand")
-        XCTAssertEqual(task?.dueSetByHand, true)
+        let task = firstTask(AssistantSnapshot.build(household: store.household, refs: RefTable(), myName: me, now: now), "Kept")
+        XCTAssertEqual(task?.keptOriginalTiming, true)
         XCTAssertEqual(task?.originalDue, "2026-12-04")
         XCTAssertEqual(task?.snoozedDays, 2)
     }
 
-    func testHandSetDueDateIsFlagged() {
+    func testKeptOriginalTimingIsFlagged() {
         let store = TestStore()
-        let plant = store.plant(nickname: "Hand", acquired: day(2026, 11, 30), waterEvery: 7)
+        let plant = store.plant(nickname: "Kept", acquired: day(2026, 11, 30), waterEvery: 7)
         store.plant(nickname: "Auto", acquired: day(2026, 11, 30), waterEvery: 7)
         plant.wateringTask!.dueOverride = day(2026, 12, 4)
         store.save()
         let snapshot = AssistantSnapshot.build(household: store.household, refs: RefTable(), myName: me, now: now)
-        let hand = firstTask(snapshot, "Hand")
-        XCTAssertEqual(hand?.dueSetByHand, true)
+        let hand = firstTask(snapshot, "Kept")
+        XCTAssertEqual(hand?.keptOriginalTiming, true)
         XCTAssertEqual(hand?.nextDue, "2026-12-04")
         XCTAssertNil(hand?.snoozedDays)
-        XCTAssertNil(firstTask(snapshot, "Auto")?.dueSetByHand)
-        XCTAssertTrue(String(data: snapshot.encoded(), encoding: .utf8)!.contains("\"due_set_by_hand\":true"))
+        XCTAssertNil(firstTask(snapshot, "Auto")?.keptOriginalTiming)
+        XCTAssertTrue(String(data: snapshot.encoded(), encoding: .utf8)!.contains("\"kept_original_timing\":true"))
     }
 
     // MARK: 1.7.1: real recent gaps
