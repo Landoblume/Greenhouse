@@ -11,11 +11,18 @@ final class FakeTransport: AssistantTransport {
 
     var responses: [Response]
     private(set) var requests: [URLRequest] = []
+    /// Runs on the main actor while a request is in flight, before its reply
+    /// comes back (to change the household mid-conversation).
+    var whileSending: (@MainActor () -> Void)?
 
     init(_ responses: [Response] = []) { self.responses = responses }
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         requests.append(request)
+        if let whileSending {
+            self.whileSending = nil
+            await MainActor.run { whileSending() }
+        }
         guard !responses.isEmpty else {
             XCTFail("unexpected request")
             throw URLError(.badServerResponse)
@@ -383,6 +390,33 @@ final class AssistantSessionTests: XCTestCase {
                        "never more rounds than the Worker allows")
         XCTAssertEqual(session.notice, "That took too many steps. Try asking a simpler way.")
         XCTAssertEqual(session.messages, [], "the unfinished round is dropped, so the history stays valid")
+    }
+
+    func testHouseholdGoneMidLoopDropsTheUnansweredRound() async {
+        store.plant(nickname: "Bean", acquired: now)
+        transport.responses = [FakeTransport.reply([toolUse("tu1", "care_history", ["plant_ref": "p1"])], stop: "tool_use")]
+        transport.whileSending = { [store] in
+            store!.context.delete(store!.household)
+            store!.save()
+        }
+        let session = session()
+        session.draft = "How's Bean?"
+        await session.send()
+
+        XCTAssertEqual(transport.requests.count, 1)
+        XCTAssertEqual(session.messages, [], "no tool_use is left without results")
+        XCTAssertEqual(session.notice, AssistantSession.noHouseholdLine)
+        XCTAssertNil(session.pendingCardID)
+        XCTAssertFalse(session.isWorking)
+
+        // Not stuck: with a household back, the next send carries a valid history.
+        store.persistence.createHousehold(name: "Again", in: store.context)
+        transport.responses = [FakeTransport.text("Hello again.")]
+        session.draft = "Still there?"
+        await session.send()
+        XCTAssertEqual(transport.messages(1), [["role": "user", "content": "Still there?"]])
+        XCTAssertEqual(session.entries.last?.kind, .assistant("Hello again."))
+        XCTAssertNil(session.notice)
     }
 
     func testEmptyAssistantTurnIsNotKept() async {
