@@ -18,9 +18,11 @@ function apiErrorResponse(error: unknown): Response {
   if (error instanceof Anthropic.APIError) {
     console.error(`Anthropic ${error.status}:`, error.message);
     if (error.status === 429) return json({ error: "Slow down a sec.", code: "rate_limited" }, 429);
-    return json({ error: "AI is tapped out right now. Try again later.", code: "ai_unavailable" }, 503);
+  } else {
+    // Anything else (a bug, a bad response shape) still gets the app's friendly line, not a bare 500.
+    console.error("Unexpected error:", error);
   }
-  throw error;
+  return json({ error: "AI is tapped out right now. Try again later.", code: "ai_unavailable" }, 503);
 }
 
 async function readBody(request: Request): Promise<{ body: unknown } | { response: Response }> {

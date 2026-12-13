@@ -167,6 +167,15 @@ describe("/chat responses", () => {
     expect(await res.json()).toMatchObject({ code: "rate_limited" });
   });
 
+  it("503s a non-API error instead of throwing", async () => {
+    create.mockRejectedValue(new TypeError("unexpected"));
+    const res = await call("/chat", chatBody);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ code: "ai_unavailable" });
+    create.mockRejectedValue(new TypeError("unexpected"));
+    expect((await call("/care-tip", { species: "Pothos", season: "winter" })).status).toBe(503);
+  });
+
   it.each([[400], [402], [500], [529], [undefined]])("503s Anthropic status %s", async (status) => {
     create.mockRejectedValue(apiError(status as number, "boom"));
     const res = await call("/chat", chatBody);
