@@ -18,5 +18,11 @@
 	<!-- Only Apple's built-in HTTPS; skips the export-compliance question on every TestFlight upload. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<!-- The assistant's Worker, from Config/Assistant.xcconfig. An empty token
+	     (no Config/Secrets.xcconfig) means the chat isn't set up on this build. -->
+	<key>GHAssistantURL</key>
+	<string>$(GH_ASSISTANT_URL)</string>
+	<key>GHAssistantToken</key>
+	<string>$(GH_ASSISTANT_TOKEN)</string>
 </dict>
 </plist>
