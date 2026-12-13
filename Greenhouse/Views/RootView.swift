@@ -60,7 +60,10 @@ struct MainTabView: View {
         // position and navigation stack); its own bar is hidden and the
         // floating glass bar below drives the selection instead. Each screen
         // reserves the bar's height at its own bottom edge.
-        let inset = keyboard.isVisible ? 0 : tabBarHeight
+        // The floating assistant button sits above the bar, so scroll content
+        // clears it too while it shows. Every screen (and anything pushed on
+        // it) reads this one inset through `.ghTabBarClearance()`.
+        let inset = keyboard.isVisible ? 0 : tabBarHeight + (showAssistantButton ? AssistantButton.size + GH.Space.s : 0)
         TabView(selection: $tab) {
             PlantsView(household: household)
                 .ghTabBarInset(inset)
