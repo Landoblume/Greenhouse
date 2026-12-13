@@ -50,85 +50,26 @@ struct BirthdayBanner: View {
 
 /// Paper bits that fall about 26 pt into place over 1.4–1.6 s, then stay.
 /// Whether they fall or are already lying there is decided once, when the
-/// banner appears (`PlantPage.ConfettiLedger`).
+/// banner appears (`PlantPage.ConfettiLedger`). The drawing is `ConfettiCanvas`.
 struct BirthdayConfetti: View {
     static let width: CGFloat = 70
     let plantID: UUID?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var mode: Mode = .undecided
-
-    private enum Mode: Equatable {
-        case undecided
-        case falling(since: Date)
-        case settled
-    }
-
-    private struct Piece {
-        let x: CGFloat       // from the strip's leading edge
-        let y: CGFloat       // resting point from the top
-        let size: CGSize
-        let angle: Double    // resting rotation, degrees
-        let color: Int
-        let delay: Double
-    }
-
-    private static let pieces: [Piece] = [
-        Piece(x: 12, y: 8, size: CGSize(width: 7, height: 12), angle: 24, color: 0, delay: 0.00),
-        Piece(x: 40, y: 20, size: CGSize(width: 7, height: 12), angle: -30, color: 1, delay: 0.07),
-        Piece(x: 24, y: 38, size: CGSize(width: 7, height: 12), angle: 60, color: 2, delay: 0.15),
-        Piece(x: 52, y: 46, size: CGSize(width: 7, height: 12), angle: -12, color: 3, delay: 0.03),
-        Piece(x: 16, y: 58, size: CGSize(width: 6, height: 6), angle: 80, color: 0, delay: 0.21),
-        Piece(x: 42, y: 62, size: CGSize(width: 6, height: 6), angle: -50, color: 2, delay: 0.11),
-        Piece(x: 58, y: 10, size: CGSize(width: 6, height: 6), angle: 10, color: 1, delay: 0.25),
-    ]
-    /// Each bit's fall; with the delays above the whole drift is 1.35–1.6 s.
-    private static let fall: Double = 1.35
-    /// Waits for the banner to grow in first.
-    private static let startDelay: Double = 0.45
-
-    private var fallingSince: Date? {
-        if case .falling(let since) = mode { return since }
-        return nil
-    }
+    @State private var phase: ConfettiCanvas.Phase = .hidden
 
     var body: some View {
-        let falling = fallingSince
-        TimelineView(.animation(paused: falling == nil)) { timeline in
-            let elapsed = falling.map { timeline.date.timeIntervalSince($0) - Self.startDelay } ?? .infinity
-            Canvas { context, size in
-                guard mode != .undecided else { return }
-                for piece in Self.pieces {
-                    let t = min(max((elapsed - piece.delay) / Self.fall, 0), 1)
-                    let eased = 1 - pow(1 - t, 3)
-                    // Banners grow taller at big text sizes; keep the bits inside.
-                    let restY = min(piece.y, size.height - piece.size.height)
-                    let y = restY - 26 * (1 - eased)
-                    let x = piece.x + CGFloat(sin(t * .pi * 2)) * 3 * CGFloat(1 - eased)
-                    var bit = context
-                    bit.opacity = min(t * 3, 1)
-                    bit.translateBy(x: x, y: y)
-                    bit.rotate(by: .degrees(piece.angle - 90 * (1 - eased)))
-                    let rect = CGRect(x: -piece.size.width / 2, y: -piece.size.height / 2,
-                                      width: piece.size.width, height: piece.size.height)
-                    let shape = piece.size.width == piece.size.height
-                        ? Path(ellipseIn: rect)
-                        : Path(roundedRect: rect, cornerRadius: 2)
-                    bit.fill(shape, with: .color(GH.PlantPage.confetti[piece.color]))
+        ConfettiCanvas(pieces: ConfettiPiece.banner, phase: phase)
+            .task {
+                guard phase == .hidden else { return }
+                let plays = PlantPage.ConfettiLedger.shouldPlay(plantID: plantID)
+                guard plays, !reduceMotion else {
+                    phase = .settled
+                    return
                 }
+                phase = .falling(since: .now)
+                try? await Task.sleep(for: .seconds(0.45 + 1.7))
+                phase = .settled
             }
-        }
-        .accessibilityHidden(true)
-        .task {
-            guard mode == .undecided else { return }
-            let plays = PlantPage.ConfettiLedger.shouldPlay(plantID: plantID)
-            guard plays, !reduceMotion else {
-                mode = .settled
-                return
-            }
-            mode = .falling(since: .now)
-            try? await Task.sleep(for: .seconds(Self.startDelay + 1.7))
-            mode = .settled
-        }
     }
 }
 
