@@ -19,6 +19,11 @@ targets:
     platform: iOS
     sources:
       - Greenhouse
+    # The assistant's Worker URL and app token (token from the gitignored
+    # Config/Secrets.xcconfig; the build works without it).
+    configFiles:
+      Debug: Config/Assistant.xcconfig
+      Release: Config/Assistant.xcconfig
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.landenblume.greenhouse
