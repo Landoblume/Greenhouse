@@ -16,3 +16,6 @@ archives/
 
 # Background agents build in their own worktrees here.
 .claude/worktrees/
+
+# The assistant app token (see Config/Secrets.example.xcconfig).
+Config/Secrets.xcconfig

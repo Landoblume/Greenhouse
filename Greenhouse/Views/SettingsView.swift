@@ -11,6 +11,9 @@ struct SettingsView: View {
     @AppStorage(NotificationPlanner.photoCheckInKey) private var photoCheckInMonths = NotificationPlanner.defaultPhotoCheckInMonths
     @AppStorage(PhotoLibrarySaver.enabledKey) private var savePhotos = true
     @AppStorage(Persistence.schemaStatusKey) private var schemaStatus = "Not run"
+    @AppStorage(AssistantKey.showButton) private var showAssistantButton = true
+    @AppStorage(AssistantKey.model) private var assistantModel = AssistantModel.default.rawValue
+    @Environment(\.openAssistant) private var openAssistant
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var zip = ""
@@ -41,6 +44,33 @@ struct SettingsView: View {
                         } label: {
                             Label("How Greenhouse works", systemImage: "questionmark.circle")
                         }
+                    }
+                    .listRowBackground(GH.Palette.surface)
+
+                    Section {
+                        Button {
+                            openAssistant()
+                        } label: {
+                            Label("Open assistant", systemImage: "sparkles")
+                        }
+                        Toggle("Show floating button", isOn: $showAssistantButton)
+                            .tint(GH.Palette.leafDeep)
+                        Picker("Model", selection: $assistantModel) {
+                            ForEach(AssistantModel.allCases) { model in
+                                Text(model.displayName).tag(model.rawValue)
+                            }
+                        }
+                        // The saved value could be anything; show the real choice.
+                        LabeledContent("Cost") {
+                            Text(AssistantModel(rawValue: assistantModel)?.roughCost ?? AssistantModel.default.roughCost)
+                                .multilineTextAlignment(.trailing)
+                        }
+                        .font(.footnote)
+                        .foregroundStyle(GH.Palette.ink2)
+                    } header: {
+                        Text("Assistant")
+                    } footer: {
+                        Text("Ask about your plants, or have it plan a project. Anything that would change your plants or reminders waits for you to approve it. The button can be hidden; this row always opens the assistant.")
                     }
                     .listRowBackground(GH.Palette.surface)
 
