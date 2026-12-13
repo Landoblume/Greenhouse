@@ -102,15 +102,15 @@ describe("/chat validation never calls Anthropic", () => {
 });
 
 describe("/chat model mapping", () => {
-  it("defaults to haiku with no betas or fallbacks", async () => {
+  it("defaults to haiku with no fallbacks, dropping stale thinking blocks", async () => {
     create.mockResolvedValue(reply);
     expect((await call("/chat", chatBody)).status).toBe(200);
     const params = create.mock.calls[0][0];
     expect(params.model).toBe("claude-haiku-5-5");
-    expect(params).not.toHaveProperty("betas");
+    expect(params.betas).toEqual(["thinking-binding-controls-2026-08-01"]);
     expect(params).not.toHaveProperty("fallbacks");
     expect(params.output_config).toEqual({ effort: "low" });
-    expect(params).not.toHaveProperty("thinking");
+    expect(params.thinking).toEqual({ type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } });
     expect(params).not.toHaveProperty("temperature");
   });
 
@@ -119,7 +119,7 @@ describe("/chat model mapping", () => {
     await call("/chat", { ...chatBody, model: "sonnet" });
     const params = create.mock.calls[0][0];
     expect(params.model).toBe("claude-sonnet-5-5");
-    expect(params.betas).toEqual(["server-side-fallback-2026-07-01"]);
+    expect(params.betas).toEqual(["server-side-fallback-2026-07-01", "thinking-binding-controls-2026-08-01"]);
     expect(params.fallbacks).toBe("default");
     expect(params.output_config).toEqual({ effort: "low" });
   });

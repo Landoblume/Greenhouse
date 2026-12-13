@@ -64,8 +64,14 @@ async function chat(body: unknown, env: WorkerEnv): Promise<Response> {
 
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   try {
+    const params = modelParams(parsed.model);
     const response = await client.beta.messages.create({
-      ...modelParams(parsed.model),
+      ...params,
+      // The snapshot sits in `system` and changes after every applied change, so
+      // earlier thinking blocks no longer match their conversation. Drop those
+      // blocks instead of failing the whole request with a 400.
+      betas: [...(params.betas ?? []), "thinking-binding-controls-2026-08-01"],
+      thinking: { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } },
       max_tokens: 4096, // also caps the cost of any one call
       output_config: { effort: "low" },
       system: chatSystem(parsed.snapshot),
