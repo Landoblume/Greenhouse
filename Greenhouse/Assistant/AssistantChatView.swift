@@ -81,6 +81,7 @@ struct AssistantChatView: View {
             VStack(alignment: .leading, spacing: GH.Space.xs) {
                 ForEach(Self.starters) { starter in
                     Button {
+                        guard !session.isWorking else { return }
                         session.draft = starter.text
                         Task { await session.send() }
                     } label: {
@@ -98,12 +99,19 @@ struct AssistantChatView: View {
                         .overlay(RoundedRectangle(cornerRadius: GH.Radius.chip, style: .continuous).stroke(GH.Palette.line))
                     }
                     .buttonStyle(.plain)
-                    .disabled(session.isWorking)
+                    .disabled(startersDisabled)
                 }
             }
             .padding(.top, GH.Space.xs)
         }
         .padding(.bottom, GH.Space.s)
+    }
+
+    /// Chips stay off while a reply is coming, when the assistant isn't set up,
+    /// or when something is typed (a chip never overwrites it).
+    private var startersDisabled: Bool {
+        session.isWorking || !session.isSetUp
+            || !session.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Tappable first questions for the empty chat; each sends its text.
@@ -347,7 +355,7 @@ private struct ThinkingDots: View {
     private static let step = 0.4
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: Self.step)) { timeline in
+        TimelineView(.animation(minimumInterval: Self.step, paused: !animated)) { timeline in
             let phase = animated ? Int(timeline.date.timeIntervalSinceReferenceDate / Self.step) % 3 : -1
             HStack(spacing: 6) {
                 ForEach(0..<3, id: \.self) { index in
