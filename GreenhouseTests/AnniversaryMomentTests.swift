@@ -54,7 +54,7 @@ final class AnniversaryMomentTests: XCTestCase {
 
     // MARK: Notification routing
 
-    func testAnniversaryRequestCarriesThePlantID() {
+    func testAnniversaryRequestCarriesThePlantID() throws {
         let store = TestStore()
         let plant = store.plant(nickname: "Monty", acquired: day(2024, 11, 21))
         let note = NotificationPlanner.nextAnniversary(of: plant, after: day(2026, 11, 1), hour: 9, minute: 0, calendar: calendar)
@@ -63,17 +63,18 @@ final class AnniversaryMomentTests: XCTestCase {
         XCTAssertTrue(note?.id.hasPrefix(NotificationPlanner.anniversaryPrefix) ?? false)
     }
 
-    func testTappingAnAnniversaryOpensItsPlant() {
+    func testTappingAnAnniversaryOpensItsPlant() throws {
         let store = TestStore()
         let plant = store.plant(nickname: "Monty", acquired: day(2024, 11, 21))
         let note = NotificationPlanner.nextAnniversary(of: plant, after: day(2026, 11, 1), hour: 9, minute: 0, calendar: calendar)
-        let id = try! XCTUnwrap(plant.uuid)
+        let id = try XCTUnwrap(plant.uuid)
+        let noteID = try XCTUnwrap(note).id
         let info: [AnyHashable: Any] = [NotificationPlanner.plantIDKey: id.uuidString]
 
-        XCTAssertEqual(NotificationTap.parse(identifier: try! XCTUnwrap(note).id, userInfo: info,
+        XCTAssertEqual(NotificationTap.parse(identifier: noteID, userInfo: info,
                                              action: UNNotificationDefaultActionIdentifier), .openPlant(id))
         // Dismissing it isn't a tap.
-        XCTAssertNil(NotificationTap.parse(identifier: try! XCTUnwrap(note).id, userInfo: info,
+        XCTAssertNil(NotificationTap.parse(identifier: noteID, userInfo: info,
                                            action: UNNotificationDismissActionIdentifier))
     }
 

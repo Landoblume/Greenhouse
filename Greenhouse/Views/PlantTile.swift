@@ -17,13 +17,13 @@ struct PlantTile: View {
     private var photoHeight: CGFloat { PlantTileStyle.photoHeight(forID: plant.uuid) }
     private var isCombined: Bool { plant.producedBy?.kindValue == .staple }
     private var inProject: Bool { Plans.isInActiveProject(plant) }
-    /// Today is this plant's anniversary: a gift badge, and a quiet puff of
-    /// confetti the first time it shows that day.
-    private var birthday: PlantPage.Birthday? { PlantPage.birthday(of: plant) }
 
     var body: some View {
+        // Today is this plant's anniversary: a gift badge, and a quiet puff of
+        // confetti the first time it shows that day. Worked out once per redraw.
+        let birthday = PlantPage.birthday(of: plant)
         VStack(alignment: .leading, spacing: GH.Space.xs) {
-            photo
+            photo(birthday: birthday)
             VStack(alignment: .leading, spacing: 0) {
                 Text(plant.displayName)
                     .font(.ghRounded(.headline))
@@ -51,7 +51,7 @@ struct PlantTile: View {
         .contentShape(RoundedRectangle(cornerRadius: GH.Radius.tile, style: .continuous))
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: GH.Radius.tile, style: .continuous))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityLabel)
+        .accessibilityLabel(accessibilityLabel(birthday: birthday))
         .accessibilityHint("Opens the plant")
         .redrawsOnRelatedChanges(plant)
         .redrawsOnWateringChanges(plant)
@@ -61,7 +61,7 @@ struct PlantTile: View {
 
     /// "Monty, Monstera deliciosa, watering due today, last watered 5 days ago,
     /// Combined, in a project".
-    private var accessibilityLabel: String {
+    private func accessibilityLabel(birthday: PlantPage.Birthday?) -> String {
         var parts = [plant.displayName]
         if let latin = plant.scientificName, !latin.isEmpty, latin != plant.displayName { parts.append(latin) }
         if let watering = plant.wateringTask, let status = CareSchedule.status(of: watering) {
@@ -74,7 +74,7 @@ struct PlantTile: View {
         return parts.joined(separator: ", ")
     }
 
-    private var photo: some View {
+    private func photo(birthday: PlantPage.Birthday?) -> some View {
         Color.clear
             .frame(height: photoHeight)
             .frame(maxWidth: .infinity)
@@ -92,17 +92,20 @@ struct PlantTile: View {
                     .accessibilityHidden(true)
             }
             .clipShape(RoundedRectangle(cornerRadius: GH.Radius.tile, style: .continuous))
-            .overlay(alignment: .topLeading) {
-                if showsCareBadge, let watering = plant.wateringTask {
-                    WateringChipView(task: watering, medium: plant.mediumValue).padding(10)
-                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                }
-            }
-            .overlay(alignment: .topTrailing) {
-                if birthday != nil {
-                    AnniversaryBadge(plantID: plant.uuid)
-                        .padding(10)
-                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .overlay(alignment: .top) {
+                // One row, so a long watering chip drops to its short label
+                // when the anniversary gift needs the room.
+                let watering = showsCareBadge ? plant.wateringTask : nil
+                if watering != nil || birthday != nil {
+                    HStack(alignment: .top, spacing: GH.Space.xs) {
+                        if let watering {
+                            WateringChipView(task: watering, medium: plant.mediumValue).layoutPriority(1)
+                        }
+                        Spacer(minLength: 0)
+                        if birthday != nil { AnniversaryBadge(plantID: plant.uuid) }
+                    }
+                    .padding(10)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 }
             }
             .overlay(alignment: .bottom) {
