@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "greenhouse-ai",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // Which Claude model answers. Haiku 5.5 is ~40x cheaper if Opus is overkill.
+  "vars": { "MODEL": "claude-opus-5-5" },
+  // Per-device burst limit. The workspace's $5/mo spend cap is the real backstop.
+  "ratelimits": [
+    { "name": "DEVICE_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
+  ]
+  // Secrets (set with `npx wrangler secret put`, never in this file):
+  //   ANTHROPIC_API_KEY  key from the Greenhouse workspace in the Claude Console
+  //   APP_TOKEN          shared token the app sends as x-greenhouse-token
+}
