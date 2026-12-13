@@ -33,6 +33,9 @@ extension EnvironmentValues {
 /// Round floating button for the assistant. Tap opens the chat; long-press
 /// offers Hide button.
 struct AssistantButton: View {
+    /// Width and height of the round button.
+    static let size: CGFloat = 56
+
     let open: () -> Void
     let hide: () -> Void
 
@@ -41,7 +44,7 @@ struct AssistantButton: View {
             Image(systemName: "sparkles")
                 .font(.system(.title2, weight: .semibold))
                 .foregroundStyle(GH.Palette.leafInk)
-                .frame(width: 56, height: 56)
+                .frame(width: Self.size, height: Self.size)
                 .background(.ultraThinMaterial, in: Circle())
                 .overlay(Circle().strokeBorder(GH.Palette.line, lineWidth: 1))
                 .shadow(color: .black.opacity(0.10), radius: 18, y: 8)
