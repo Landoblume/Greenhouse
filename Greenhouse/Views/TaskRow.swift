@@ -192,8 +192,9 @@ struct TaskRow: View {
                         .accessibilityLabel(task.title)
                     detailLine
                     if !task.isWatering || layout == .inline {
-                        Text(CareSchedule.cadence(count: Int(task.intervalCount), unit: task.unit).capitalizedFirst
-                             + (layout == .inline && !task.isWatering && !task.activePlants.isEmpty ? " · " + task.activePlants.map(\.displayName).joined(separator: ", ") : ""))
+                        // Just the schedule: on a plant's page, listing every other
+                        // plant that shares the reminder was noise (v1.7.2).
+                        Text(CareSchedule.cadence(count: Int(task.intervalCount), unit: task.unit).capitalizedFirst)
                             .font(.footnote)
                             .foregroundStyle(GH.Palette.ink2)
                     }
