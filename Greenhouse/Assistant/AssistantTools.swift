@@ -19,7 +19,7 @@ struct ToolContext {
 /// (its own symbol and color). `.generic` is the default for call sites that
 /// don't say.
 enum ChangeKind: Equatable {
-    case generic, done, snooze, interval, add, delete, project
+    case generic, done, snooze, interval, add, delete, project, note
 }
 
 /// One change a write tool proposes: a row on the confirm card. Nothing

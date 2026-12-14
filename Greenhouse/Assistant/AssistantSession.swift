@@ -99,8 +99,8 @@ final class AssistantSession: ObservableObject {
         transport: AssistantTransport = URLSessionTransport(),
         persistence: Persistence = .shared,
         defaults: UserDefaults = .standard,
-        writeHandlers: [WriteToolHandler] = CareTools.handlers + ProjectTools.handlers,
-        readHandlers: [ReadToolHandler] = ReadTools.handlers,
+        writeHandlers: [WriteToolHandler] = CareTools.handlers + ProjectTools.handlers + NoteTools.writeHandlers,
+        readHandlers: [ReadToolHandler] = ReadTools.handlers + NoteTools.readHandlers,
         reschedule: @escaping () -> Void = { NotificationPlanner.reschedule() },
         now: @escaping () -> Date = { .now },
         calendar: Calendar = .current
