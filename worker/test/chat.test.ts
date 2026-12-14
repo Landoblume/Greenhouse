@@ -77,7 +77,7 @@ describe("trailingToolRounds", () => {
 describe("tools and system", () => {
   it("defines exactly the contract's tools", () => {
     expect(CHAT_TOOLS.map((t) => t.name)).toEqual([
-      "care_history", "mark_done", "snooze", "change_interval", "add_task", "delete_task", "create_project",
+      "care_history", "plant_notes", "mark_done", "snooze", "change_interval", "add_task", "delete_task", "create_project", "add_note",
     ]);
   });
 
@@ -89,6 +89,8 @@ describe("tools and system", () => {
     expect(byName.add_task.required).toEqual(["plant_ref", "name", "count", "unit", "is_watering"]);
     expect(byName.create_project.required).not.toContain("notes");
     expect(byName.create_project.properties.supplies.items.required).toEqual(["name", "cost"]);
+    expect(byName.plant_notes.required).toEqual(["plant_ref"]);
+    expect(byName.add_note.required).toEqual(["plant_ref", "text"]);
   });
 
   it("puts the snapshot in its own system block, labelled as data", () => {
