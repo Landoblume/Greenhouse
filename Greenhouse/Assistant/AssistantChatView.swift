@@ -286,11 +286,12 @@ extension ChangeKind {
         case .add: "plus"
         case .delete: "trash.fill"
         case .project: "checklist"
+        case .note: "note.text"
         }
     }
 
     /// Calm palette colors: sky for done/water, honey for snooze, plum for
-    /// interval, leaf for add, red for delete, terra for a project.
+    /// interval, leaf for add, red for delete, terra for a project, deep leaf for a note.
     var tint: Color {
         switch self {
         case .generic, .add: GH.Palette.leaf
@@ -299,6 +300,7 @@ extension ChangeKind {
         case .interval: GH.threads[2]
         case .delete: .red
         case .project: GH.Palette.terra
+        case .note: GH.Palette.leafDeep
         }
     }
 

@@ -4,7 +4,8 @@ import CoreData
 ///
 /// Privacy: no ZIP, no photos, no household name, no notes or locations
 /// (free text that can hold anything), and no people's names. Who did
-/// something is only "you" (this phone's name) or "partner".
+/// something is only "you" (this phone's name) or "partner". A plant's
+/// notes go out only through `plant_notes`, when the chat is about that plant.
 struct AssistantSnapshot: Encodable, Equatable {
     struct TaskInfo: Encodable, Equatable {
         let ref: String

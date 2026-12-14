@@ -134,7 +134,7 @@ describe("/chat model mapping", () => {
     await call("/chat", { ...chatBody, messages });
     const params = create.mock.calls[0][0];
     expect(params.messages).toEqual(messages);
-    expect(params.tools).toHaveLength(7);
+    expect(params.tools).toHaveLength(9);
     expect(params.system).toHaveLength(2);
     expect(params.system[1].text).toContain("2026-12-13");
     expect(params.system[0].text).not.toContain("2026-12-13");
