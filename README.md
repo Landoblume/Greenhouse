@@ -1,83 +1,110 @@
 # Greenhouse
 
-A plant journal for a two-person household, on both iPhones. Each plant has its
-own record (Latin name, nickname, photos). Records can be **stapled** together
-when you combine pots, or **split** when you take cuttings, and the history
-keeps the whole family tree. Care reminders, anniversaries and USDA-zone advice
-are shared between both phones through iCloud.
+An iPhone plant journal for a two-person household. Both people use their own
+Apple ID and see the same plants, photos and care reminders, synced through
+iCloud sharing. It's in daily use by my household through TestFlight (currently
+1.7.3).
 
-## What's in v1
+SwiftUI, Core Data with CloudKit sharing, App Intents for Siri, and a small
+Cloudflare Worker that connects the in-app assistant to Claude.
 
-| Story | Where |
+## Features
+
+- **Shared household.** One person starts a household and invites the other
+  with an iCloud link. Plants someone added before joining can be brought in,
+  history and photos included.
+- **Plant records.** Species search across about 300 houseplants and cultivars
+  (common or Latin name), nicknames, location and light, and a photo timeline
+  with crop, captions and a "then vs now" share card.
+- **Lineage.** Combine plants potted together, or record a cutting from the
+  camera along with what it's grown in (soil, water, LECA, sphagnum). Each
+  plant's History shows where it came from and carries photos and milestones
+  over from the originals.
+- **Care reminders.** Repeating tasks for one plant, several, or the whole
+  household, with snooze, same-day undo and a per-plant care history that
+  shows who did what.
+- **Zone and light.** ZIP code to USDA hardiness zone, so outdoor plants say
+  whether they survive winter. A light meter estimates brightness from the
+  camera's exposure and compares it with what the species likes.
+- **Collections and plans.** Nestable collections that filter every tab, a
+  wishlist, and projects with steps, supplies and a budget.
+- **Siri.** "When do I water my Pothos in Greenhouse" and "Mark Pothos as
+  watered" work right after install, no Shortcuts setup.
+- **Assistant.** A chat that answers questions about your plants and can
+  propose changes (mark done, snooze, add a task, start a project, add a note).
+  Nothing is saved until you confirm it.
+
+## How the assistant works
+
+The app never holds an Anthropic key. It talks to a Cloudflare Worker
+(`worker/`), which holds the key, checks an app token, rate-limits per device
+and calls Claude (Haiku by default, Sonnet as an option).
+
+Each request carries a compact snapshot of the household. Plants, tasks and
+projects get short refs like `p1` and `t3` instead of database ids, and the
+snapshot leaves out ZIP code, photos, names, locations and free-text notes. A
+plant's notes are only sent through a read tool when the chat is about that
+plant. Write tools come back as proposals the user approves in one tap.
+
+## Project layout
+
+| Folder | What's there |
 |---|---|
-| #1 Shared household (two Apple IDs) | `Model/Persistence.swift`, `Model/Sharing.swift`, `App/GreenhouseApp.swift` |
-| #2 Plant records + photo timeline | `Domain/PlantFactory.swift`, `Domain/SpeciesCatalog.swift`, `Views/AddPlantView.swift` |
-| #3 Staple and split, family tree | `Domain/Lineage.swift`, `Views/PlantSheets.swift` |
-| #4 Recurring care reminders | `Domain/CareSchedule.swift`, `Domain/NotificationPlanner.swift`, `Views/CareView.swift` |
-| #5 Anniversaries | `Domain/NotificationPlanner.swift` |
-| #6 Zone-aware care | `Domain/Hardiness.swift`, `Views/SettingsView.swift` |
+| `Greenhouse/Model` | Core Data model (built in code), persistence, CloudKit sharing, sync status |
+| `Greenhouse/Domain` | App logic: care scheduling, lineage, zones, light meter, filters, notifications |
+| `Greenhouse/Views`, `Design` | SwiftUI screens and shared styling |
+| `Greenhouse/Assistant` | Chat session, household snapshot, tool handlers |
+| `Greenhouse/App/Siri` | App Intents and Siri phrases |
+| `GreenhouseTests` | About 440 unit tests on an in-memory store (no iCloud) |
+| `worker` | TypeScript Cloudflare Worker for the assistant, with Vitest tests |
+| `scripts` | Species data builder, icon generator, TestFlight upload |
 
 ## Build and run
 
-Needs Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
-The `.xcodeproj` is generated and not committed.
-
-```sh
-./install.sh --launch     # build a debug build and put it on the plugged-in iPhone
-scripts/testflight.sh     # archive a release build and upload it to TestFlight
-```
-
-Tests (logic only; they use an in-memory store and never touch iCloud):
+Needs Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen)
+(`brew install xcodegen`). The `.xcodeproj` is generated, not committed.
 
 ```sh
 xcodegen generate
 xcodebuild test -project Greenhouse.xcodeproj -scheme Greenhouse \
   -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO
+
+./install.sh --launch     # debug build on a plugged-in iPhone
+scripts/testflight.sh     # archive and upload to TestFlight
 ```
 
-## One-time setup for TestFlight
+The assistant needs `Config/Secrets.xcconfig` (copy
+`Secrets.example.xcconfig`). Without it the app still builds and the chat says
+it isn't set up.
 
-1. **App Store Connect app record.** Go to [appstoreconnect.apple.com](https://appstoreconnect.apple.com),
-   then Apps → **+** → New App. Choose iOS, a name (App Store names are unique,
-   so "Greenhouse" may be taken; the home-screen name stays "Greenhouse"
-   regardless), bundle ID `com.landenblume.greenhouse`, any SKU.
-2. **CloudKit schema.** TestFlight builds use CloudKit's *Production*
-   environment, which only knows the record types deployed to it.
-   1. Open a debug build (`./install.sh --launch`) on a phone that's signed in
-      to iCloud. It uploads the schema to *Development* by itself.
-   2. Check Settings → Developer → "CloudKit schema" says **Ready**.
-   3. In the [CloudKit Console](https://icloud.developer.apple.com/dashboard),
-      open `iCloud.com.landenblume.greenhouse` → Schema → **Deploy Schema Changes…** → Deploy.
+Worker:
 
-   Do this again whenever the data model (`Model/GreenhouseModel.swift`) changes,
-   *before* the TestFlight build with that change goes out. The debug build
-   notices the model changed and re-uploads by itself.
-3. **Testers.** In App Store Connect: Greenhouse → TestFlight → Internal Testing → **+**,
-   make a group, and add testers. A tester has to be a user on your App Store
-   Connect team first (Users and Access → **+**, any role). Internal testers
-   skip Apple's beta review, so builds show up as soon as they finish processing.
-
-## Testing sharing
-
-Debug builds sync to CloudKit *Development* and TestFlight builds to
-*Production*. These are separate databases, so **both phones must run the same
-kind of build** to see each other's plants. Before installing from TestFlight,
-delete any debug build from the phone, so its local copy of the Development data
-doesn't follow it over.
-
-1. Phone A: Start a household → Settings → **Invite to household** → send the link (Messages works).
-2. Phone B: open Greenhouse → **I was invited** → tap the link in Messages.
-3. Add a plant on either phone. It appears on the other within about a minute while both apps are open.
+```sh
+cd worker && npm install
+npm test
+npx wrangler secret put ANTHROPIC_API_KEY
+npx wrangler secret put APP_TOKEN
+npm run deploy
+```
 
 ## Notes
 
-- **Species data** (`Resources/species.json`, generated by `scripts/build_species.py`).
-  About 300 houseplants and popular cultivars come from `scripts/houseplants.json`,
-  with each zone range read off a cited extension or botanical-garden page (mostly NC
-  State and Missouri Botanical Garden). The herb and garden rows in the script itself
-  were drafted from general references and aren't checked yet. Care cards link the
-  source, or say the range is unchecked. Fix a row and rerun the script.
-- **ZIP → zone** uses [phzmapi.org](https://phzmapi.org), a free mirror of the USDA map data.
-  If it's down, pick the zone by hand in Settings.
-- **Photos** are shrunk to at most 2048 px before saving, because they count against
-  the household owner's iCloud storage.
+- **CloudKit schema.** TestFlight builds use CloudKit's Production environment,
+  which only knows record types that were deployed to it. Any model change
+  means running a debug build once (it uploads the Development schema), then
+  deploying Development to Production in the CloudKit Console before the
+  TestFlight build goes out. `scripts/schema-status.sh` reports when the upload
+  landed.
+- **Debug vs TestFlight data.** Debug builds sync to Development and TestFlight
+  builds to Production, so both phones have to run the same kind of build to
+  see each other's plants.
+- **Species data** (`Resources/species.json`) is generated by
+  `scripts/build_species.py`. Houseplant zone ranges come from cited extension
+  and botanical-garden pages (mostly NC State and Missouri Botanical Garden);
+  the herb and garden rows aren't checked yet, and care cards say which is
+  which.
+- **ZIP to zone** uses [phzmapi.org](https://phzmapi.org), a free mirror of the
+  USDA map. A ZIP too new for the map falls back to a nearby one, then to the
+  phone's location, then to picking a zone by hand.
+- **Photos** are scaled to at most 2048 px, since they count against the
+  household owner's iCloud storage.
