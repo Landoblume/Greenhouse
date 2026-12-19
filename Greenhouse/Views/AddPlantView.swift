@@ -70,7 +70,7 @@ struct AddPlantView: View {
                     Picker("Lives", selection: $setting) {
                         ForEach(PlantSetting.allCases) { Text($0.label).tag($0) }
                     }
-                    LightSourcePicker(selection: $light)
+                    LightSourcePicker(selection: $light, species: species)
                 }
                 .listRowBackground(GH.Palette.surface)
 
@@ -217,11 +217,17 @@ struct SpeciesPickerView: View {
 
 struct LightSourcePicker: View {
     @Binding var selection: LightSource?
+    let species: Species?
 
     var body: some View {
         Picker("Light", selection: $selection) {
             Text("Not set").tag(LightSource?.none)
             ForEach(LightSource.allCases) { Text($0.label).tag(Optional($0)) }
+        }
+        if let mismatch = LightFit.check(species: species, lightSource: selection, lastLux: nil) {
+            Text(mismatch.message)
+                .font(.footnote)
+                .foregroundStyle(GH.Palette.terraInk)
         }
     }
 }
