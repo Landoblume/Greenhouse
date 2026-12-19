@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 /// The assistant chat: the sheet every entry point opens. Typing uses a plain
@@ -6,6 +7,10 @@ import SwiftUI
 struct AssistantChatView: View {
     @ObservedObject var session: AssistantSession
     @Environment(\.dismiss) private var dismiss
+    @State private var cameraOpen = false
+    @State private var libraryOpen = false
+    @State private var selection: PhotosPickerItem?
+    @State private var shot: UIImage?
     @FocusState private var inputFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -110,7 +115,7 @@ struct AssistantChatView: View {
     /// Chips stay off while a reply is coming, when the assistant isn't set up,
     /// or when something is typed (a chip never overwrites it).
     private var startersDisabled: Bool {
-        session.isWorking || !session.isSetUp
+        session.isWorking || session.pendingPhoto != nil || selection != nil || !session.isSetUp
             || !session.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
@@ -131,10 +136,15 @@ struct AssistantChatView: View {
     @ViewBuilder
     private func row(_ entry: AssistantSession.Entry) -> some View {
         switch entry.kind {
-        case .user(let text):
+        case .user(let text, let thumbnail):
             HStack {
                 Spacer(minLength: GH.Space.xl)
-                Text(text)
+                VStack(alignment: .trailing) {
+                    if let thumbnail {
+                        Image(uiImage: thumbnail).resizable().scaledToFit().frame(maxWidth: 160)
+                    }
+                    Text(text)
+                }
                     .foregroundStyle(GH.Palette.terraInk)
                     .padding(.horizontal, GH.Space.s)
                     .padding(.vertical, GH.Space.xs)
@@ -161,6 +171,29 @@ struct AssistantChatView: View {
 
     private var inputBar: some View {
         HStack(alignment: .bottom, spacing: GH.Space.xs) {
+            if let photo = session.pendingPhoto {
+                Button { session.pendingPhoto = nil } label: {
+                    Image(uiImage: photo.thumbnail).resizable().scaledToFill()
+                        .frame(width: 48, height: 48).clipShape(RoundedRectangle(cornerRadius: 8))
+                        .overlay(alignment: .topTrailing) {
+                            Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette)
+                                .foregroundStyle(.white, .black)
+                        }
+                }
+                .accessibilityLabel("Remove photo")
+            } else if selection != nil {
+                ProgressView()
+            } else {
+                Menu {
+                    Button("Take photo", systemImage: "camera") { cameraOpen = true }
+                        .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
+                    Button("Choose from library", systemImage: "photo") { libraryOpen = true }
+                } label: {
+                    Image(systemName: "photo.badge.plus").frame(width: 40, height: 44)
+                }
+                .accessibilityLabel("Attach photo")
+                .disabled(session.isWorking)
+            }
             TextField("Ask about your plants", text: $session.draft, axis: .vertical)
                 .lineLimit(1...5)
                 .focused($inputFocused)
@@ -174,12 +207,26 @@ struct AssistantChatView: View {
                     .font(.system(size: 34))
                     .foregroundStyle(session.canSend ? GH.Palette.leaf : GH.Palette.ink2.opacity(0.4))
             }
-            .disabled(!session.canSend)
+            .disabled(!session.canSend || selection != nil)
             .accessibilityLabel("Send")
         }
         .padding(.horizontal, GH.Space.m)
         .padding(.vertical, GH.Space.xs)
         .background(.bar)
+        .photosPicker(isPresented: $libraryOpen, selection: $selection, matching: .images)
+        .task(id: selection) {
+            guard let selection else { return }
+            let data = try? await selection.loadTransferable(type: Data.self)
+            guard !Task.isCancelled else { return }
+            self.selection = nil
+            session.stage(photo: data ?? Data(), plantName: nil)
+        }
+        .fullScreenCover(isPresented: $cameraOpen, onDismiss: {
+            if let shot { session.stage(image: shot) }
+            shot = nil
+        }) {
+            CameraPicker(image: $shot).ignoresSafeArea()
+        }
     }
 
     /// Bold and italics from the model, without headings or lists turning into blocks.

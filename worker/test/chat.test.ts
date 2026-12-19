@@ -133,3 +133,23 @@ describe("tools and system", () => {
     }
   });
 });
+
+describe("chat photos", () => {
+  const image = (media_type = "image/jpeg", type = "base64") =>
+    ({ type: "image", source: { type, media_type, data: "YQ==" } });
+  const parse = (...photos: unknown[]) => parseChat({
+    ...ok, messages: photos.map(photo => ({ role: "user", content: [photo, { type: "text", text: "What is this?" }] })),
+  });
+
+  it("accepts two JPEG or PNG photos", () => {
+    expect(parse(image(), image("image/png"))).toHaveProperty("messages");
+  });
+  it.each(["url", "file"])("rejects %s sources", type => {
+    expect(parse(image("image/jpeg", type))).toHaveProperty("error");
+  });
+  it("rejects other media", () => expect(parse(image("image/gif"))).toHaveProperty("error"));
+  it("counts photos across messages including tool results", () => {
+    expect(parse(image(), image(), { type: "tool_result", content: [image()] }))
+      .toMatchObject({ error: expect.stringContaining("2 images") });
+  });
+});
