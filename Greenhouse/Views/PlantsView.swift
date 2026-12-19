@@ -600,17 +600,17 @@ struct MergeCard: View {
     }
 }
 
-/// "Due today" / "In 3 days" / "Overdue", plus who did it last.
+/// "Due today" / "In 3 days" / "2 days past", plus who did it last.
 struct DueBadge: View {
     @ObservedObject var task: CareTask
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if let status = CareSchedule.status(of: task) {
-                Label(status.label + (task.snoozedUntil == nil ? "" : " (snoozed)"),
+                Label(status.label + (CareSchedule.isSnoozed(task) ? " · Snoozed" : ""),
                       systemImage: task.isWatering ? "drop.fill" : "calendar")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(status.needsAttention ? GH.Palette.terraInk : GH.Palette.ink2)
+                    .foregroundStyle(status.needsAttention ? GH.Palette.skyInk : GH.Palette.ink2)
             }
             if let last = task.lastLog, let at = last.doneAt {
                 Text("\(task.isWatering ? "Watered" : "Done") by \(last.doneBy ?? "someone") \(at.formatted(.relative(presentation: .named)))")

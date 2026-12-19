@@ -1,7 +1,7 @@
 import CoreData
 import SwiftUI
 
-/// Every care task in the household: Overdue, Today, This week, then Later.
+/// Every care task in the household: Ready when you are, Today, This week, then Later.
 struct CareView: View {
     @ObservedObject var household: Household
     @AppStorage(Collections.selectedKey) private var selectedCollection = ""
@@ -140,7 +140,7 @@ struct CareView: View {
                 .font(.ghEyebrow)
                 .textCase(.uppercase)
                 .tracking(0.7)
-                .foregroundStyle(section == .overdue ? GH.Palette.terraInk : GH.Palette.ink2)
+                .foregroundStyle(section == .overdue ? GH.Palette.skyInk : GH.Palette.ink2)
                 .padding(.horizontal, GH.Space.xxs)
                 .padding(.top, GH.Space.xs)
                 .accessibilityAddTraits(.isHeader)

@@ -28,6 +28,7 @@ struct TaskRow: View {
     @AppStorage(SettingsKey.myName) private var myName = ""
     @State private var choosingSnooze = false
     @State private var snoozeChoice: CareSchedule.SnoozeChoice?
+    @State private var drift: DriftSuggestion?
     @State private var celebrate = 0
     @State private var undone = 0
     /// When this row's celebration ends; nil when it isn't celebrating.
@@ -97,6 +98,25 @@ struct TaskRow: View {
                 Button("Yes, next on \(Lineage.format(choice.keepDue))") { finish(keepNewTiming: true) }
                 Button("No, next on \(Lineage.format(choice.originalDue))") { finish(keepNewTiming: false) }
             }
+            .confirmationDialog(driftTitle, isPresented: Binding(
+                get: { drift != nil },
+                set: { if !$0 { drift = nil } }
+            ), titleVisibility: .visible, presenting: drift) { suggestion in
+                Button("Switch to \(suggestion.cadence)") {
+                    CareSchedule.setInterval(task, count: suggestion.days, unit: .day)
+                    saveAndReschedule()
+                }
+                Button("Keep \(CareSchedule.cadence(count: Int(task.intervalCount), unit: task.unit))") {
+                    DriftPreferences.keep(task)
+                }
+                Button("Don't ask again for this one") { DriftPreferences.neverAsk(task) }
+            }
+    }
+
+    private var driftTitle: String {
+        guard let drift else { return "" }
+        let action = task.isWatering ? (task.wateringMedium == .soil ? "watering" : "changing the water") : "doing \(task.title)"
+        return "You've been \(action) about \(drift.cadence)"
     }
 
     // MARK: Layouts
@@ -190,6 +210,14 @@ struct TaskRow: View {
                         .foregroundStyle(GH.Palette.ink2))
                         // VoiceOver reads the title only, not the chevron ("Forward").
                         .accessibilityLabel(task.title)
+                    if CareSchedule.isSnoozed(task) {
+                        Text("Snoozed")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(GH.Palette.skyInk)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(GH.Palette.skySoft, in: Capsule())
+                    }
                     detailLine
                     if !task.isWatering || layout == .inline {
                         // Just the schedule: on a plant's page, listing every other
@@ -243,8 +271,8 @@ struct TaskRow: View {
                 .foregroundStyle(GH.Palette.ink)
         } else if let status {
             let usual = CareAgenda.usualDoer(of: task, viewer: myName)
-            (Text(status.label + (task.snoozedUntil == nil ? "" : " (snoozed)"))
-                .foregroundStyle(status.needsAttention ? GH.Palette.terraInk : GH.Palette.ink2)
+            (Text(status.label)
+                .foregroundStyle(status.needsAttention ? GH.Palette.skyInk : GH.Palette.ink2)
              + Text(usual.map { " · usually \($0)" } ?? "").foregroundStyle(GH.Palette.ink2))
                 .font(.footnote.weight(status.needsAttention ? .semibold : .regular))
         }
@@ -286,6 +314,9 @@ struct TaskRow: View {
             snoozeChoice = choice
         } else {
             finish(keepNewTiming: true)
+            if DriftPreferences.shouldAsk(task) {
+                drift = CareDrift.suggestion(for: task)
+            }
         }
     }
 

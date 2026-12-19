@@ -34,7 +34,7 @@ final class CareTests: XCTestCase {
         let now = day(2026, 10, 17)
         XCTAssertEqual(CareSchedule.status(nextDue: day(2026, 10, 17, hour: 0), now: now).label, "Due today")
         XCTAssertEqual(CareSchedule.status(nextDue: day(2026, 10, 20), now: now).label, "In 3 days")
-        XCTAssertEqual(CareSchedule.status(nextDue: day(2026, 10, 15), now: now).label, "Overdue by 2 days")
+        XCTAssertEqual(CareSchedule.status(nextDue: day(2026, 10, 15), now: now).label, "2 days past")
         XCTAssertEqual(CareSchedule.status(nextDue: day(2026, 10, 18), now: now).label, "Due tomorrow")
     }
 

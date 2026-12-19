@@ -16,6 +16,7 @@ final class CareAgendaTests: XCTestCase {
     }
 
     func testSectionsByDueStatus() {
+        XCTAssertEqual(CareSection.overdue.title, "Ready when you are")
         XCTAssertEqual(CareAgenda.section(for: .overdue(days: 3)), .overdue)
         XCTAssertEqual(CareAgenda.section(for: .today), .today)
         XCTAssertEqual(CareAgenda.section(for: .upcoming(days: 1)), .thisWeek)
@@ -241,7 +242,7 @@ final class CareAgendaTests: XCTestCase {
     }
 
     func testSummary() {
-        XCTAssertEqual(CareAgenda.summary(overdue: 1, today: 3), "1 overdue · 3 today")
+        XCTAssertEqual(CareAgenda.summary(overdue: 1, today: 3), "1 waiting · 3 today")
         XCTAssertEqual(CareAgenda.summary(overdue: 0, today: 2), "2 today")
         XCTAssertNil(CareAgenda.summary(overdue: 0, today: 0))
     }

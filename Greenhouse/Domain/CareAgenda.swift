@@ -7,7 +7,7 @@ enum CareSection: Int, CaseIterable, Comparable {
 
     var title: String {
         switch self {
-        case .overdue: "Overdue"
+        case .overdue: "Ready when you are"
         case .today: "Today"
         case .thisWeek: "This week"
         case .later: "Later"
@@ -98,9 +98,9 @@ enum CareAgenda {
         return [when, who.isEmpty ? nil : who, canUndo ? "hold to undo" : nil].compactMap { $0 }.joined(separator: " · ")
     }
 
-    /// "1 overdue · 3 today", or nil when neither applies.
+    /// "1 waiting · 3 today", or nil when neither applies.
     static func summary(overdue: Int, today: Int) -> String? {
-        let parts = [overdue > 0 ? "\(overdue) overdue" : nil, today > 0 ? "\(today) today" : nil].compactMap { $0 }
+        let parts = [overdue > 0 ? "\(overdue) waiting" : nil, today > 0 ? "\(today) today" : nil].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }

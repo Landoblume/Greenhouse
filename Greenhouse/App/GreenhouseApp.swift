@@ -31,6 +31,9 @@ struct GreenhouseApp: App {
 }
 
 enum SettingsKey {
+    static func driftKeep(_ id: UUID) -> String { "careDrift.keep.\(id.uuidString)" }
+    static func driftNever(_ id: UUID) -> String { "careDrift.never.\(id.uuidString)" }
+
     /// Your first name, shown on things you log ("Watered by Sam"). Per phone,
     /// so it isn't synced.
     static let myName = "myName"
