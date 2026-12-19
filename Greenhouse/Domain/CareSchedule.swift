@@ -7,7 +7,7 @@ enum DueStatus: Equatable {
 
     var label: String {
         switch self {
-        case .overdue(let days): days == 1 ? "Overdue by 1 day" : "Overdue by \(days) days"
+        case .overdue(let days): days == 1 ? "1 day past" : "\(days) days past"
         case .today: "Due today"
         case .upcoming(1): "Due tomorrow"
         case .upcoming(let days): "In \(days) days"
@@ -37,6 +37,11 @@ enum CareSchedule {
         case .month: .month
         }
         return calendar.date(byAdding: component, value: count, to: date) ?? date
+    }
+
+    static func isSnoozed(_ task: CareTask, now: Date = .now, calendar: Calendar = .current) -> Bool {
+        guard let until = task.snoozedUntil else { return false }
+        return calendar.compare(until, to: now, toGranularity: .day) == .orderedDescending
     }
 
     /// A snooze if there is one, otherwise the schedule.

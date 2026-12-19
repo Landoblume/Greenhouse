@@ -220,7 +220,7 @@ private struct TileFrameReporter: ViewModifier {
     }
 }
 
-/// "Water today" (sky), "In 4 days" (leaf) or "Overdue · 1 day" (terracotta),
+/// "Water today" (sky), "In 4 days" (leaf) or "1 day past" (deep sky),
 /// falling back to "207d" / "Due" / "in 3d" on a narrow tile so it never
 /// truncates. Watches the watering task, so it updates the moment someone waters.
 struct WateringChipView: View {
@@ -228,7 +228,7 @@ struct WateringChipView: View {
     var medium: GrowMedium = .soil
 
     var body: some View {
-        if let chip = WateringChip.make(for: CareSchedule.status(of: task), medium: medium) {
+        if let chip = WateringChip.make(for: task, medium: medium) {
             let colors = Self.colors(chip.tone)
             ViewThatFits(in: .horizontal) {
                 label(chip.label, icon: chip.icon)
@@ -253,7 +253,7 @@ struct WateringChipView: View {
         switch tone {
         case .due: (GH.Palette.skySoft, GH.Palette.skyInk)
         case .later: (GH.Palette.leafSoft, GH.Palette.leafInk)
-        case .overdue: (GH.Palette.terraSoft, GH.Palette.terraInk)
+        case .overdue: (GH.Palette.skyInk, GH.Palette.skySoft)
         }
     }
 }

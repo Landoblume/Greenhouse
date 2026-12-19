@@ -387,7 +387,7 @@ struct WrappingLayout: Layout {
 // MARK: - Card chrome
 
 /// The row card: surface (or leafSoft once done), the resting shadow, and a
-/// terracotta outline while overdue.
+/// sky outline while overdue.
 struct CareCardBackground: View {
     var isDone = false
     var isOverdue = false
@@ -400,7 +400,7 @@ struct CareCardBackground: View {
             .shadow(color: .black.opacity(0.08), radius: 14, y: 10)
             .overlay {
                 if isOverdue && !isDone {
-                    shape.strokeBorder(GH.Palette.terra, lineWidth: 1.5)
+                    shape.strokeBorder(GH.Palette.sky, lineWidth: 1.5)
                 }
             }
     }

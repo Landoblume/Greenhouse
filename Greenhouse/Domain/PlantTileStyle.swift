@@ -45,7 +45,7 @@ enum MasonryColumns {
 }
 
 /// The chip at the top-left of a tile: sky when watering is due, leaf when
-/// it's later, terracotta when it's overdue.
+/// it's later, deeper sky for earlier dates.
 struct WateringChip: Equatable {
     enum Tone: Equatable { case due, later, overdue }
 
@@ -60,13 +60,21 @@ struct WateringChip: Equatable {
     /// water-, LECA- or sphagnum-grown one reads "Change water today" /
     /// "Change water tomorrow" / "Change water in 4 days". Overdue and the
     /// narrow-tile short labels say the same for every medium.
+    static func make(for task: CareTask, medium: GrowMedium, now: Date = .now) -> WateringChip? {
+        if CareSchedule.isSnoozed(task, now: now), let until = task.snoozedUntil {
+            let weekday = until.formatted(.dateTime.weekday(.abbreviated))
+            return WateringChip(label: "Snoozed · \(weekday)", shortLabel: "Snoozed", tone: .later, icon: "moon.zzz")
+        }
+        return make(for: CareSchedule.status(of: task, now: now), medium: medium)
+    }
+
     static func make(for status: DueStatus?, medium: GrowMedium = .soil) -> WateringChip? {
         let soil = medium == .soil
         let icon = medium.careIcon
         switch status {
         case nil: return nil
         case .overdue(let days)?:
-            return WateringChip(label: "Overdue · \(days) day\(days == 1 ? "" : "s")", shortLabel: "\(days)d", tone: .overdue, icon: icon)
+            return WateringChip(label: DueStatus.overdue(days: days).label, shortLabel: "\(days)d", tone: .overdue, icon: icon)
         case .today?:
             return WateringChip(label: soil ? "Water today" : "\(medium.careTaskName) today", shortLabel: "Due", tone: .due, icon: icon)
         case .upcoming(1)?:
