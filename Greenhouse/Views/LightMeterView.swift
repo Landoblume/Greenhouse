@@ -58,7 +58,12 @@ struct LightMeterView: View {
         .navigationTitle("Light meter")
         .navigationBarTitleDisplayMode(.inline)
         .task { await meter.start() }
-        .onDisappear { meter.stop() }
+        .onDisappear {
+            meter.stop()
+            if let id = plant?.uuid, let lux = meter.lux, lux > 0 {
+                UserDefaults.standard.set(lux, forKey: SettingsKey.lastLux(id))
+            }
+        }
     }
 }
 
@@ -131,4 +136,8 @@ struct CameraPreview: UIViewRepresentable {
         override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
         var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
     }
+}
+
+extension SettingsKey {
+    static func lastLux(_ id: UUID) -> String { "lastLux.\(id.uuidString)" }
 }

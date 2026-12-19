@@ -339,7 +339,7 @@ struct EditPlantView: View {
                     Picker("Lives", selection: $setting) {
                         ForEach(PlantSetting.allCases) { Text($0.label).tag($0) }
                     }
-                    LightSourcePicker(selection: $light)
+                    LightSourcePicker(selection: $light, species: plant.species)
                 }
                 .listRowBackground(GH.Palette.surface)
                 Section {
