@@ -131,6 +131,30 @@ enum Lineage {
         return cutting
     }
 
+    static let cuttingCounts = 1...12
+
+    @discardableResult
+    static func takeCuttings(
+        from parent: Plant,
+        count: Int,
+        nickname: String?,
+        date: Date = .now,
+        medium: GrowMedium = .soil,
+        photo: Data? = nil,
+        household: Household,
+        context: NSManagedObjectContext,
+        persistence: Persistence = .shared
+    ) -> [Plant] {
+        let quantity = min(max(count, cuttingCounts.lowerBound), cuttingCounts.upperBound)
+        let trimmed = nickname?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let base = trimmed.isEmpty ? CuttingDefaults.name(for: parent) : trimmed
+        return (1...quantity).map { index in
+            let name = quantity == 1 ? nickname : "\(base) \(index)"
+            return takeCutting(from: parent, nickname: name, date: date, medium: medium, photo: photo,
+                               household: household, context: context, persistence: persistence)
+        }
+    }
+
     /// Links a plant that was added on its own as a cutting of another (nil
     /// unlinks it). Returns false and changes nothing when that would make a
     /// loop, like a plant being a cutting of its own cutting.
@@ -333,4 +357,16 @@ enum Lineage {
     static func format(_ date: Date) -> String {
         date.formatted(.dateTime.month(.abbreviated).day().year())
     }
+}
+
+/// What a new cutting starts as, shared by the photo card and the form.
+enum CuttingDefaults {
+    /// Most cuttings start in water, so that's what's picked, unless the
+    /// parent isn't in soil: then the cutting starts in what it grows in.
+    static func medium(for parent: Plant) -> GrowMedium {
+        let parentMedium = parent.mediumValue
+        return parentMedium == .soil ? .water : parentMedium
+    }
+
+    static func name(for parent: Plant) -> String { "\(parent.displayName) cutting" }
 }

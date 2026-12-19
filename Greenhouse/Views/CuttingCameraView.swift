@@ -22,6 +22,7 @@ struct CuttingCameraView: View {
     /// The photo as stored in the app (resized JPEG); `shot.data` is the camera's own file.
     @State private var prepared: Data?
     @State private var shooting = false
+    @State private var count = 1
     @State private var nickname: String
     @State private var medium: GrowMedium
     @State private var saving = false
@@ -174,7 +175,7 @@ struct CuttingCameraView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: GH.Space.m) {
                 HStack(alignment: .top) {
-                    Text("New cutting")
+                    Text(count == 1 ? "New cutting" : "New cuttings")
                         .font(.ghRounded(.title2))
                         .foregroundStyle(GH.Palette.ink)
                         .accessibilityAddTraits(.isHeader)
@@ -205,8 +206,9 @@ struct CuttingCameraView: View {
                         .foregroundStyle(GH.Palette.ink2)
                     GrowMediumPicker(selection: $medium)
                 }
+                Stepper("How many: \(count)", value: $count, in: Lineage.cuttingCounts)
                 Button(action: add) {
-                    Text("Add").frame(maxWidth: .infinity)
+                    Text(CuttingDefaults.addTitle(count: count)).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.ghProminent)
                 .disabled(saving)
@@ -240,8 +242,8 @@ struct CuttingCameraView: View {
     private func add() {
         guard !saving else { return }
         saving = true
-        Lineage.takeCutting(from: plant, nickname: nickname, date: .now, medium: medium, photo: prepared,
-                            household: household, context: context)
+        Lineage.takeCuttings(from: plant, count: count, nickname: nickname, date: .now, medium: medium, photo: prepared,
+                             household: household, context: context)
         Persistence.shared.save(context)
         NotificationPlanner.reschedule()
         addCount += 1
@@ -257,18 +259,12 @@ struct CuttingCameraView: View {
     }
 }
 
-/// What a new cutting starts as, shared by the photo card and the form.
-enum CuttingDefaults {
-    /// Most cuttings start in water, so that's what's picked, unless the
-    /// parent isn't in soil: then the cutting starts in what it grows in.
-    static func medium(for parent: Plant) -> GrowMedium {
-        let parentMedium = parent.mediumValue
-        return parentMedium == .soil ? .water : parentMedium
+extension CuttingDefaults {
+    static func addTitle(count: Int) -> String {
+        count == 1 ? "Add cutting" : "Add \(count) cuttings"
     }
 
-    static func name(for parent: Plant) -> String { "\(parent.displayName) cutting" }
-
     static func footer(parent: String) -> String {
-        "\(parent) stays as it is. The cutting gets its own tile and reminder, counts from today, and each links to the other in History."
+        "\(parent) stays as it is. Each cutting gets its own tile and reminder and links back to \(parent) in History."
     }
 }
