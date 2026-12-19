@@ -87,6 +87,57 @@ final class CuttingTests: XCTestCase {
         }
     }
 
+    private func batch(_ count: Int, from parent: Plant, in store: TestStore, nickname: String? = nil) -> [Plant] {
+        let plants = Lineage.takeCuttings(
+            from: parent, count: count, nickname: nickname, date: day(2026, 11, 26), medium: .water,
+            photo: Data([0x01]), household: store.household, context: store.context, persistence: store.persistence)
+        store.save()
+        return plants
+    }
+
+    func testSingleCuttingKeepsItsNameOrStaysUnnamed() {
+        let store = TestStore()
+        let parent = store.plant(acquired: day(2025, 1, 1))
+        let single = batch(1, from: parent, in: store, nickname: " Sprout ")
+        XCTAssertEqual(single.count, 1)
+        XCTAssertEqual(single.first?.nickname, "Sprout")
+        XCTAssertNil(batch(1, from: parent, in: store, nickname: " ").first?.nickname)
+    }
+
+    func testThreeCuttingsHaveSeparateRemindersAndCoverPhotos() throws {
+        let store = TestStore()
+        let parent = store.plant(acquired: day(2025, 1, 1))
+        let plants = batch(3, from: parent, in: store, nickname: " Sprout ")
+        XCTAssertEqual(plants.map(\.nickname), ["Sprout 1", "Sprout 2", "Sprout 3"])
+        XCTAssertEqual(Set(plants).count, 3)
+        XCTAssertEqual(Set(plants.compactMap(\.wateringTask)).count, 3)
+        XCTAssertEqual(Set(plants.compactMap { $0.photos?.first }).count, 3)
+        for plant in plants {
+            XCTAssertEqual(plant.cuttingOf, parent)
+            XCTAssertEqual(plant.acquiredDate, day(2026, 11, 26))
+            XCTAssertEqual(plant.mediumValue, .water)
+            XCTAssertEqual(plant.wateringTask?.intervalCount, 21)
+            XCTAssertEqual(plant.photos?.count, 1)
+            let photo = try XCTUnwrap(plant.photos?.first)
+            XCTAssertEqual(photo.imageData, Data([0x01]))
+            XCTAssertEqual(plant.coverPhotoID, photo.uuid)
+        }
+    }
+
+    func testBlankBatchNameUsesNumberedDefault() {
+        let store = TestStore()
+        let parent = store.plant(nickname: "Pip", acquired: day(2025, 1, 1))
+        let plants = batch(2, from: parent, in: store, nickname: "  ")
+        XCTAssertEqual(plants.map(\.nickname), ["Pip cutting 1", "Pip cutting 2"])
+    }
+
+    func testBatchCountIsClamped() {
+        let store = TestStore()
+        let parent = store.plant(acquired: day(2025, 1, 1))
+        XCTAssertEqual(batch(0, from: parent, in: store).count, 1)
+        XCTAssertEqual(batch(13, from: parent, in: store).count, 12)
+    }
+
     // MARK: Combine keeps the medium
 
     private func combine(_ media: [GrowMedium], in store: TestStore) -> Plant {
