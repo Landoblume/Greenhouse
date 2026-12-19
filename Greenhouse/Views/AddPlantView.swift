@@ -48,6 +48,9 @@ struct AddPlantView: View {
                             Label("Choose species…", systemImage: "magnifyingglass")
                         }
                     }
+                    IdentifySpeciesButton(image: $image, photoDate: $photoDate, choose: {
+                        showingSpeciesPicker = true
+                    }, select: selectSpecies)
                 }
                 .listRowBackground(GH.Palette.surface)
 
@@ -108,14 +111,7 @@ struct AddPlantView: View {
                 }
             }
             .sheet(isPresented: $showingSpeciesPicker) {
-                SpeciesPickerView { picked in
-                    species = picked
-                    customLatin = ""
-                    waterEvery = defaultInterval
-                } onCustom: { typed in
-                    species = nil
-                    customLatin = typed
-                }
+                SpeciesPickerView { selectSpecies($0, "") } onCustom: { selectSpecies(nil, $0) }
             }
             .onChange(of: medium) { old, new in
                 // A hand-set interval sticks; only the old default moves with the medium.
@@ -125,6 +121,12 @@ struct AddPlantView: View {
             }
             .onAppear(perform: prefill)
         }
+    }
+
+    private func selectSpecies(_ picked: Species?, _ latin: String) {
+        species = picked
+        customLatin = picked == nil ? latin : ""
+        if picked != nil { waterEvery = defaultInterval }
     }
 
     /// Soil follows the species; the other media start at 21 days.
