@@ -394,10 +394,7 @@ struct TaskEditorView: View {
                 targets.removeAllObjects()
                 targets.addObjects(from: chosen)
             }
-            // A new schedule replaces a date left over from a one-off snooze.
-            if Int(task.intervalCount) != count || task.unit != unit { task.dueOverride = nil }
-            task.intervalCount = Int64(count)
-            task.unit = unit
+            CareSchedule.setInterval(task, count: count, unit: unit)
             task.instructions = PlantFactory.cleanNotes(instructions)
             if unit == .once {
                 task.firstDue = firstDue

@@ -165,12 +165,13 @@ final class AssistantCareToolsTests: XCTestCase {
         let feed = reminder("Fertilize", for: [alpha], firstDue: day(2026, 12, 5))
         let rows = try propose(CareTools.snooze, ["task_refs": [.string(refs.ref(for: feed))], "days": 3])
         XCTAssertEqual(rows.map(\.title), ["Fertilize for Alpha: snooze 3 days"])
-        XCTAssertEqual(rows[0].detail, "Next due " + Lineage.format(day(2026, 12, 8, hour: 0)))
+        let preview = CareSchedule.snoozedDate(for: feed, days: 3, now: now, calendar: calendar)
+        XCTAssertEqual(rows[0].detail, "Next due " + Lineage.format(preview))
         XCTAssertEqual(rows[0].kind, .snooze)
         XCTAssertNil(feed.snoozedUntil, "proposing changes nothing")
 
         XCTAssertEqual(run(rows[0]), "applied: snoozed; next due 2026-12-08.")
-        XCTAssertEqual(feed.snoozedUntil, day(2026, 12, 8, hour: 0))
+        XCTAssertEqual(feed.snoozedUntil, preview)
 
         // One day reads "1 day".
         let one = try propose(CareTools.snooze, ["task_refs": [.string(refs.ref(for: alpha.wateringTask!))], "days": 1.0])
@@ -213,6 +214,7 @@ final class AssistantCareToolsTests: XCTestCase {
         XCTAssertEqual(rows[0].detail, "Was every 7 days")
         XCTAssertEqual(rows[0].kind, .interval)
         XCTAssertEqual(water.intervalCount, 7, "proposing changes nothing")
+        XCTAssertEqual(water.dueOverride, day(2026, 12, 20))
 
         XCTAssertEqual(run(rows[0]), "applied: now every 2 weeks; next due 2026-12-11.")
         XCTAssertEqual(water.intervalCount, 2)
@@ -228,7 +230,7 @@ final class AssistantCareToolsTests: XCTestCase {
         let rows = try propose(CareTools.changeInterval, ["task_ref": .string(water), "count": 1, "unit": "month"])
         XCTAssertEqual(rows[0].title, "Water Alpha: monthly")
         // The other phone made the same change first.
-        CareTools.setInterval(alpha.wateringTask!, count: 1, unit: .month)
+        CareSchedule.setInterval(alpha.wateringTask!, count: 1, unit: .month)
         XCTAssertEqual(rows[0].precheck(context), "it's already monthly")
     }
 

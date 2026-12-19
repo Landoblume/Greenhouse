@@ -144,6 +144,10 @@ final class SiriAnswersTests: XCTestCase {
         hoya(store, nickname: "Bea", acquired: day(2026, 11, 25)) // today
         hoya(store, nickname: "Ada", acquired: day(2026, 11, 29)) // not due
         hoya(store, nickname: "Cy", acquired: day(2026, 11, 22)) // overdue
+        let tasks = SiriAnswers.wateringTasks(in: store.household)
+        let due = SiriAnswers.plantsNeedingWater(in: tasks + tasks, now: now)
+        XCTAssertEqual(due.map { $0.plant.displayName }, ["Cy", "Bea"])
+        XCTAssertEqual(due.map { $0.overdueDays }, [3, 0])
         XCTAssertEqual(today(store), "2 plants need water today: Cy and Bea. Cy is overdue.")
     }
 
