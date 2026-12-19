@@ -23,7 +23,7 @@ final class AssistantPhotoTests: XCTestCase {
 
     func testStagedPhotoAndHistory() async throws {
         let store = TestStore()
-        let transport = FakeTransport([.text("Healthy."), .text("Also healthy.")])
+        let transport = FakeTransport([FakeTransport.text("Healthy."), FakeTransport.text("Also healthy.")])
         let config = AssistantConfig(baseURL: URL(string: "https://assistant.example.invalid"), token: "test-token")
         let session = AssistantSession(config: config, transport: transport, persistence: store.persistence)
         let data = try XCTUnwrap(image().pngData())
