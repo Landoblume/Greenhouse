@@ -57,14 +57,25 @@ enum CareSchedule {
         return task.firstDue.map { calendar.startOfDay(for: $0) }
     }
 
+    /// Keep a one-off date unless the schedule actually changes.
+    static func setInterval(_ task: CareTask, count: Int, unit: IntervalUnit) {
+        if Int(task.intervalCount) != count || task.unit != unit { task.dueOverride = nil }
+        task.intervalCount = Int64(count)
+        task.unit = unit
+    }
+
     // MARK: - Snooze
 
     /// Pushes the reminder out `days` days from its due date, or from today
     /// if it's already overdue.
-    static func snooze(_ task: CareTask, days: Int, now: Date = .now, calendar: Calendar = .current) {
+    static func snoozedDate(for task: CareTask, days: Int, now: Date = .now, calendar: Calendar = .current) -> Date {
         let today = calendar.startOfDay(for: now)
         let base = max(today, nextDue(for: task, calendar: calendar) ?? today)
-        task.snoozedUntil = calendar.date(byAdding: .day, value: days, to: base)
+        return calendar.date(byAdding: .day, value: days, to: base) ?? base
+    }
+
+    static func snooze(_ task: CareTask, days: Int, now: Date = .now, calendar: Calendar = .current) {
+        task.snoozedUntil = snoozedDate(for: task, days: days, now: now, calendar: calendar)
     }
 
     /// The question to ask when a snoozed reminder gets done: stay on the new

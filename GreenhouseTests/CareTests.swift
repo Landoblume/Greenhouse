@@ -3,6 +3,33 @@ import XCTest
 
 /// #4 recurring care reminders and #5 anniversaries.
 final class CareTests: XCTestCase {
+    func testIntervalOnlyClearsOverrideWhenRepeatChanges() throws {
+        let store = TestStore()
+        let task = try XCTUnwrap(store.plant(acquired: day(2026, 12, 1), waterEvery: 7).wateringTask)
+        let overrideDate = day(2026, 12, 10)
+        task.dueOverride = overrideDate
+        CareSchedule.setInterval(task, count: 7, unit: .day)
+        XCTAssertEqual(task.dueOverride, overrideDate)
+        CareSchedule.setInterval(task, count: 6, unit: .day)
+        XCTAssertNil(task.dueOverride)
+        XCTAssertEqual(task.intervalCount, 6)
+        task.dueOverride = overrideDate
+        CareSchedule.setInterval(task, count: 6, unit: .week)
+        XCTAssertNil(task.dueOverride)
+        XCTAssertEqual(task.unit, .week)
+    }
+
+    func testSnoozePreviewStartsFromTodayForPastDates() throws {
+        let store = TestStore()
+        let task = try XCTUnwrap(store.plant(acquired: day(2026, 12, 1), waterEvery: 7).wateringTask)
+        let now = day(2026, 12, 10)
+        let preview = CareSchedule.snoozedDate(for: task, days: 2, now: now)
+        XCTAssertNil(task.snoozedUntil)
+        XCTAssertEqual(preview, day(2026, 12, 12, hour: 0))
+        CareSchedule.snooze(task, days: 2, now: now)
+        XCTAssertEqual(task.snoozedUntil, preview)
+    }
+
     func testStatusLabels() {
         let now = day(2026, 10, 17)
         XCTAssertEqual(CareSchedule.status(nextDue: day(2026, 10, 17, hour: 0), now: now).label, "Due today")

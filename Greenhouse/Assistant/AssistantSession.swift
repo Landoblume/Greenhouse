@@ -179,7 +179,15 @@ final class AssistantSession: ObservableObject {
             let label = batch.rowCount(for: row.toolUseID) > 1 ? "\(row.change.title): " : ""
             lines[row.toolUseID, default: []].append(label + line)
         }
-        context.persistence.save(context.context)
+        // All writes share one save. A rollback invalidates every proposed success.
+        guard context.persistence.save(context.context) else {
+            for id in lines.keys {
+                results[id] = .error("Couldn't save the changes. Nothing was applied.")
+            }
+            setOutcome(.declined, on: batch.cardID)
+            await sendResults(batch.toolUses, results)
+            return
+        }
         if applied > 0 { reschedule() }
         for (id, texts) in lines { results[id] = .text(texts.joined(separator: "\n")) }
         setOutcome(.applied(count: applied, skipped: skipped), on: batch.cardID)

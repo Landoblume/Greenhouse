@@ -61,9 +61,10 @@ enum CareTools {
             // The due date the user saw; if it moves before Do it (the other
             // phone snoozed it or marked it done), "3 more days" means something else.
             let dueWhenProposed = CareSchedule.nextDue(for: task, calendar: context.calendar)
+            let due = CareSchedule.snoozedDate(for: task, days: days, now: context.now, calendar: context.calendar)
             return ProposedChange(
                 title: "\(label(task)): snooze \(days) \(IntervalUnit.day.label(count: days))",
-                detail: "Next due " + Lineage.format(snoozedDue(task, days: days, context)),
+                detail: "Next due " + Lineage.format(due),
                 kind: .snooze,
                 precheck: { live in
                     guard let task = liveTask(ref, refs, live) else { return gone }
@@ -100,20 +101,11 @@ enum CareTools {
             },
             apply: { live in
                 guard let task = liveTask(ref, refs, live) else { return "skipped: \(gone)" }
-                setInterval(task, count: count, unit: unit)
+                CareSchedule.setInterval(task, count: count, unit: unit)
                 return "applied: now \(new); next due \(nextDueString(task, live))."
             }
         )]
     })
-
-    /// What the Edit reminder sheet does on Save when the repeat changes
-    /// (CareView's `save`): a new schedule replaces a date left over from a
-    /// one-off snooze.
-    static func setInterval(_ task: CareTask, count: Int, unit: IntervalUnit) {
-        if Int(task.intervalCount) != count || task.unit != unit { task.dueOverride = nil }
-        task.intervalCount = Int64(count)
-        task.unit = unit
-    }
 
     // MARK: - add_task
 
@@ -247,13 +239,6 @@ enum CareTools {
 
     private static func hasInterval(_ task: CareTask, _ count: Int, _ unit: IntervalUnit) -> Bool {
         Int(task.intervalCount) == count && task.unit == unit
-    }
-
-    /// Where `CareSchedule.snooze` will put it, for the row's detail line only.
-    private static func snoozedDue(_ task: CareTask, days: Int, _ context: ToolContext) -> Date {
-        let today = context.calendar.startOfDay(for: context.now)
-        let base = max(today, CareSchedule.nextDue(for: task, calendar: context.calendar) ?? today)
-        return context.calendar.date(byAdding: .day, value: days, to: base) ?? base
     }
 
     private static func nextDueString(_ task: CareTask, _ context: ToolContext) -> String {

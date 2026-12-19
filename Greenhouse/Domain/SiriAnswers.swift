@@ -94,13 +94,9 @@ enum SiriAnswers {
 
     // MARK: What needs water today
 
-    static func needsWaterToday(
-        in household: Household,
-        now: Date = .now,
-        calendar: Calendar = .current,
-        locale: Locale = .current
-    ) -> String {
-        let tasks = wateringTasks(in: household)
+    static func plantsNeedingWater(
+        in tasks: [CareTask], now: Date = .now, calendar: Calendar = .current
+    ) -> [(plant: Plant, overdueDays: Int)] {
         var due: [(plant: Plant, overdueDays: Int)] = []
         var seen = Set<NSManagedObjectID>()
         for task in tasks {
@@ -115,6 +111,17 @@ enum SiriAnswers {
             if $0.plant.displayName != $1.plant.displayName { return $0.plant.displayName < $1.plant.displayName }
             return ($0.plant.uuid?.uuidString ?? "") < ($1.plant.uuid?.uuidString ?? "")
         }
+        return due
+    }
+
+    static func needsWaterToday(
+        in household: Household,
+        now: Date = .now,
+        calendar: Calendar = .current,
+        locale: Locale = .current
+    ) -> String {
+        let tasks = wateringTasks(in: household)
+        let due = plantsNeedingWater(in: tasks, now: now, calendar: calendar)
 
         guard !due.isEmpty else {
             var answer = "Nothing needs water today."
