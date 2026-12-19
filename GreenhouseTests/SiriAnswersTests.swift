@@ -37,9 +37,9 @@ final class SiriAnswersTests: XCTestCase {
     func testOverdue() {
         let store = TestStore()
         let one = hoya(store, acquired: day(2026, 11, 24))
-        XCTAssertTrue(when(one).hasPrefix("The \(one.displayName) is 1 day overdue for water."), when(one))
+        XCTAssertTrue(when(one).hasPrefix("The \(one.displayName)'s water was due 1 day ago."), when(one))
         let three = hoya(store, acquired: day(2026, 11, 22))
-        XCTAssertTrue(when(three).hasPrefix("The \(three.displayName) is 3 days overdue for water."), when(three))
+        XCTAssertTrue(when(three).hasPrefix("The \(three.displayName)'s water was due 3 days ago."), when(three))
     }
 
     func testNicknameIsSaidWithoutThe() {
@@ -55,7 +55,7 @@ final class SiriAnswersTests: XCTestCase {
         XCTAssertTrue(when(plant).hasPrefix("Change Holly's water in 4 days"), when(plant))
         let overdue = hoya(store, nickname: "Pip", acquired: day(2026, 11, 20))
         GrowMedium.apply(.water, to: overdue)
-        XCTAssertTrue(when(overdue).hasPrefix("Pip is 5 days overdue for a water change."), when(overdue))
+        XCTAssertTrue(when(overdue).hasPrefix("Pip's water change was due 5 days ago."), when(overdue))
     }
 
     func testSnoozeCounts() {
@@ -144,15 +144,19 @@ final class SiriAnswersTests: XCTestCase {
         hoya(store, nickname: "Bea", acquired: day(2026, 11, 25)) // today
         hoya(store, nickname: "Ada", acquired: day(2026, 11, 29)) // not due
         hoya(store, nickname: "Cy", acquired: day(2026, 11, 22)) // overdue
-        XCTAssertEqual(today(store), "2 plants need water today: Cy and Bea. Cy is overdue.")
+        let tasks = SiriAnswers.wateringTasks(in: store.household)
+        let due = SiriAnswers.plantsNeedingWater(in: tasks + tasks, now: now)
+        XCTAssertEqual(due.map { $0.plant.displayName }, ["Cy", "Bea"])
+        XCTAssertEqual(due.map { $0.overdueDays }, [3, 0])
+        XCTAssertEqual(today(store), "2 plants need water today: Cy and Bea. Cy has been waiting a bit.")
     }
 
     func testOnePlantAndAllOverdue() {
         let store = TestStore()
         hoya(store, nickname: "Cy", acquired: day(2026, 11, 22))
-        XCTAssertEqual(today(store), "1 plant needs water today: Cy. It's overdue.")
+        XCTAssertEqual(today(store), "1 plant needs water today: Cy. It's been waiting a bit.")
         hoya(store, nickname: "Di", acquired: day(2026, 11, 21))
-        XCTAssertEqual(today(store), "2 plants need water today: Di and Cy. They're both overdue.")
+        XCTAssertEqual(today(store), "2 plants need water today: Di and Cy. They've both been waiting a bit.")
     }
 
     func testNothingDueSaysWhatsNext() {

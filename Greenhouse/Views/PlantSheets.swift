@@ -192,6 +192,7 @@ struct CuttingSheet: View {
     let household: Household
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @State private var count = 1
     @State private var nickname: String
     @State private var date = Date()
     @State private var medium: GrowMedium
@@ -208,10 +209,11 @@ struct CuttingSheet: View {
             Form {
                 Section {
                     TextField("Nickname (optional)", text: $nickname)
+                    Stepper("How many: \(count)", value: $count, in: Lineage.cuttingCounts)
                     DatePicker("Taken on", selection: $date, in: ...Date(), displayedComponents: .date)
                     .tint(GH.Palette.leafDeep)
                 } footer: {
-                    Text(footer)
+                    Text(CuttingDefaults.footer(parent: plant.displayName))
                 }
                 .listRowBackground(GH.Palette.surface)
                 Section("Grown in") {
@@ -225,9 +227,9 @@ struct CuttingSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
-                        Lineage.takeCutting(from: plant, nickname: nickname, date: date, medium: medium,
-                                            household: household, context: context)
+                    Button(CuttingDefaults.addTitle(count: count)) {
+                        Lineage.takeCuttings(from: plant, count: count, nickname: nickname, date: date, medium: medium,
+                                             household: household, context: context)
                         Persistence.shared.save(context)
                         NotificationPlanner.reschedule()
                         dismiss()
@@ -235,10 +237,6 @@ struct CuttingSheet: View {
                 }
             }
         }
-    }
-
-    private var footer: String {
-        "\(plant.displayName) stays as it is. The cutting gets its own tile and reminder, counts from the day it was taken, and each links to the other in History."
     }
 }
 
@@ -339,7 +337,7 @@ struct EditPlantView: View {
                     Picker("Lives", selection: $setting) {
                         ForEach(PlantSetting.allCases) { Text($0.label).tag($0) }
                     }
-                    LightSourcePicker(selection: $light)
+                    LightSourcePicker(selection: $light, species: plant.species)
                 }
                 .listRowBackground(GH.Palette.surface)
                 Section {

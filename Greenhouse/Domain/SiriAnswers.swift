@@ -22,7 +22,7 @@ enum SiriAnswers {
         var sentence: String
         switch CareSchedule.status(nextDue: due, now: now, calendar: calendar) {
         case .overdue(let days):
-            sentence = "\(name.capitalizedFirst) is \(count(days, "day")) overdue for \(soil ? "water" : "a water change")."
+            sentence = "\(name.capitalizedFirst)'s \(soil ? "water" : "water change") was due \(count(days, "day")) ago."
         default:
             let when = dayPhrase(due, now: now, calendar: calendar, locale: locale)
             sentence = soil ? "Water \(name) \(when)." : "Change \(possessive(name)) water \(when)."
@@ -94,13 +94,9 @@ enum SiriAnswers {
 
     // MARK: What needs water today
 
-    static func needsWaterToday(
-        in household: Household,
-        now: Date = .now,
-        calendar: Calendar = .current,
-        locale: Locale = .current
-    ) -> String {
-        let tasks = wateringTasks(in: household)
+    static func plantsNeedingWater(
+        in tasks: [CareTask], now: Date = .now, calendar: Calendar = .current
+    ) -> [(plant: Plant, overdueDays: Int)] {
         var due: [(plant: Plant, overdueDays: Int)] = []
         var seen = Set<NSManagedObjectID>()
         for task in tasks {
@@ -115,6 +111,17 @@ enum SiriAnswers {
             if $0.plant.displayName != $1.plant.displayName { return $0.plant.displayName < $1.plant.displayName }
             return ($0.plant.uuid?.uuidString ?? "") < ($1.plant.uuid?.uuidString ?? "")
         }
+        return due
+    }
+
+    static func needsWaterToday(
+        in household: Household,
+        now: Date = .now,
+        calendar: Calendar = .current,
+        locale: Locale = .current
+    ) -> String {
+        let tasks = wateringTasks(in: household)
+        let due = plantsNeedingWater(in: tasks, now: now, calendar: calendar)
 
         guard !due.isEmpty else {
             var answer = "Nothing needs water today."
@@ -133,9 +140,9 @@ enum SiriAnswers {
         let overdue = due.filter { $0.overdueDays > 0 }.map(\.plant.displayName)
         switch overdue.count {
         case 0: break
-        case due.count: answer += due.count == 1 ? " It's overdue." : due.count == 2 ? " They're both overdue." : " They're all overdue."
-        case 1: answer += " \(overdue[0]) is overdue."
-        default: answer += " \(joined(overdue, locale: locale)) are overdue."
+        case due.count: answer += due.count == 1 ? " It's been waiting a bit." : due.count == 2 ? " They've both been waiting a bit." : " They've all been waiting a bit."
+        case 1: answer += " \(overdue[0]) has been waiting a bit."
+        default: answer += " \(joined(overdue, locale: locale)) have been waiting a bit."
         }
         return answer
     }

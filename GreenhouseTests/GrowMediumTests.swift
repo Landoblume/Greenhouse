@@ -67,7 +67,7 @@ final class GrowMediumTests: XCTestCase {
         XCTAssertEqual(WateringChip.make(for: .today, medium: .leca)?.label, "Change water today")
         XCTAssertEqual(WateringChip.make(for: .today, medium: .leca)?.tone, .due)
         XCTAssertEqual(WateringChip.make(for: .upcoming(days: 1), medium: .sphagnum)?.label, "Change water tomorrow")
-        XCTAssertEqual(WateringChip.make(for: .overdue(days: 2), medium: .water)?.label, "Overdue · 2 days")
+        XCTAssertEqual(WateringChip.make(for: .overdue(days: 2), medium: .water)?.label, "2 days past")
         XCTAssertNil(WateringChip.make(for: nil, medium: .water))
         // A soil chip is exactly what it always was, icon included.
         XCTAssertEqual(WateringChip.make(for: .today)?.icon, "drop.fill")

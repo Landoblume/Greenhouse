@@ -1,5 +1,6 @@
 import CoreData
 import Foundation
+import UIKit
 
 /// The assistant conversation: one per app launch, shared by every way into
 /// the chat.
@@ -26,7 +27,7 @@ final class AssistantSession: ObservableObject {
 
     struct Entry: Identifiable, Equatable {
         enum Kind: Equatable {
-            case user(String)
+            case user(String, thumbnail: UIImage? = nil)
             case assistant(String)
             case card(Card)
         }
@@ -118,15 +119,28 @@ final class AssistantSession: ObservableObject {
 
     var isSetUp: Bool { config.isConfigured }
 
+    @Published var pendingPhoto: PhotoAttachment?
+
+    func stage(photo: Data, plantName: String?) {
+        stage(image: UIImage(data: photo), plantName: plantName)
+    }
+
+    func stage(image: UIImage?, plantName: String? = nil) {
+        pendingPhoto = image.flatMap { PhotoAttachment(image: $0, plantName: plantName) }
+        notice = pendingPhoto == nil ? "Couldn't read that photo. Try another one." : nil
+    }
+
     var canSend: Bool {
-        !isWorking && pending == nil && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !isWorking && pending == nil && (pendingPhoto != nil || !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
     // MARK: Sending
 
     func send() async {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !isWorking, pending == nil else { return }
+        guard canSend else { return }
+        let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = typed.isEmpty ? "What do you see?" : typed
+        let photo = pendingPhoto
         guard config.isConfigured else {
             notice = AssistantError.notConfigured.friendlyLine
             return
@@ -139,10 +153,11 @@ final class AssistantSession: ObservableObject {
         isWorking = true
         defer { isWorking = false }
 
-        let entry = Entry(.user(text))
+        let entry = Entry(.user(text, thumbnail: photo?.thumbnail))
+        pendingPhoto = nil
         entries.append(entry)
         draft = ""
-        let message: JSONValue = ["role": "user", "content": .string(text)]
+        let message: JSONValue = ["role": "user", "content": photo?.content(text: text) ?? .string(text)]
         do {
             let reply = try await request(messages + [message])
             messages.append(message)
@@ -150,7 +165,8 @@ final class AssistantSession: ObservableObject {
         } catch {
             // Nothing was added to the conversation: the text goes back in the field.
             entries.removeAll { $0.id == entry.id }
-            draft = draft.isEmpty ? text : text + " " + draft
+            if pendingPhoto == nil { pendingPhoto = photo }
+            if !typed.isEmpty { draft = draft.isEmpty ? typed : typed + " " + draft }
             notice = Self.friendlyLine(for: error)
         }
     }
@@ -179,7 +195,15 @@ final class AssistantSession: ObservableObject {
             let label = batch.rowCount(for: row.toolUseID) > 1 ? "\(row.change.title): " : ""
             lines[row.toolUseID, default: []].append(label + line)
         }
-        context.persistence.save(context.context)
+        // All writes share one save. A rollback invalidates every proposed success.
+        guard context.persistence.save(context.context) else {
+            for id in lines.keys {
+                results[id] = .error("Couldn't save the changes. Nothing was applied.")
+            }
+            setOutcome(.declined, on: batch.cardID)
+            await sendResults(batch.toolUses, results)
+            return
+        }
         if applied > 0 { reschedule() }
         for (id, texts) in lines { results[id] = .text(texts.joined(separator: "\n")) }
         setOutcome(.applied(count: applied, skipped: skipped), on: batch.cardID)
@@ -339,7 +363,8 @@ final class AssistantSession: ObservableObject {
 
     /// A message the user typed (tool results are user messages too, but arrays).
     nonisolated static func isUserText(_ message: JSONValue) -> Bool {
-        message["role"]?.string == "user" && message["content"]?.string != nil
+        message["role"]?.string == "user" && (message["content"]?.string != nil
+            || message["content"]?.array?.contains { $0["type"]?.string == "text" } == true)
     }
 
     private var lastUserTextIndex: Int? { messages.lastIndex(where: Self.isUserText) }
@@ -362,10 +387,19 @@ final class AssistantSession: ObservableObject {
     /// The last `maxMessages` messages, starting at something the user typed
     /// so no tool result is cut off from its call.
     nonisolated static func window(_ messages: [JSONValue], limit: Int = maxMessages) -> [JSONValue] {
-        guard messages.count > limit else { return messages }
-        var start = messages.count - limit
-        while start < messages.count, !isUserText(messages[start]) { start += 1 }
-        return start < messages.count ? Array(messages[start...]) : Array(messages.suffix(1))
+        var start = max(0, messages.count - limit)
+        while messages.count > limit, start < messages.count, !isUserText(messages[start]) { start += 1 }
+        var history = start < messages.count ? Array(messages[start...]) : Array(messages.suffix(1))
+        var keptImage = false
+        for index in history.indices.reversed() {
+            guard isUserText(history[index]), var blocks = history[index]["content"]?.array else { continue }
+            for i in blocks.indices.reversed() where blocks[i]["type"]?.string == "image" {
+                if keptImage { blocks[i] = ["type": "text", "text": "[photo sent earlier]"] }
+                keptImage = true
+            }
+            history[index] = ["role": "user", "content": .array(blocks)]
+        }
+        return history
     }
 
     private static func resultsMessage(_ uses: [ToolUse], _ results: [String: ToolOutput]) -> JSONValue {

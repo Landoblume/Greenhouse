@@ -7,7 +7,7 @@ enum DueStatus: Equatable {
 
     var label: String {
         switch self {
-        case .overdue(let days): days == 1 ? "Overdue by 1 day" : "Overdue by \(days) days"
+        case .overdue(let days): days == 1 ? "1 day past" : "\(days) days past"
         case .today: "Due today"
         case .upcoming(1): "Due tomorrow"
         case .upcoming(let days): "In \(days) days"
@@ -39,6 +39,11 @@ enum CareSchedule {
         return calendar.date(byAdding: component, value: count, to: date) ?? date
     }
 
+    static func isSnoozed(_ task: CareTask, now: Date = .now, calendar: Calendar = .current) -> Bool {
+        guard let until = task.snoozedUntil else { return false }
+        return calendar.compare(until, to: now, toGranularity: .day) == .orderedDescending
+    }
+
     /// A snooze if there is one, otherwise the schedule.
     static func nextDue(for task: CareTask, calendar: Calendar = .current) -> Date? {
         if let snoozed = task.snoozedUntil { return calendar.startOfDay(for: snoozed) }
@@ -57,14 +62,25 @@ enum CareSchedule {
         return task.firstDue.map { calendar.startOfDay(for: $0) }
     }
 
+    /// Keep a one-off date unless the schedule actually changes.
+    static func setInterval(_ task: CareTask, count: Int, unit: IntervalUnit) {
+        if Int(task.intervalCount) != count || task.unit != unit { task.dueOverride = nil }
+        task.intervalCount = Int64(count)
+        task.unit = unit
+    }
+
     // MARK: - Snooze
 
     /// Pushes the reminder out `days` days from its due date, or from today
     /// if it's already overdue.
-    static func snooze(_ task: CareTask, days: Int, now: Date = .now, calendar: Calendar = .current) {
+    static func snoozedDate(for task: CareTask, days: Int, now: Date = .now, calendar: Calendar = .current) -> Date {
         let today = calendar.startOfDay(for: now)
         let base = max(today, nextDue(for: task, calendar: calendar) ?? today)
-        task.snoozedUntil = calendar.date(byAdding: .day, value: days, to: base)
+        return calendar.date(byAdding: .day, value: days, to: base) ?? base
+    }
+
+    static func snooze(_ task: CareTask, days: Int, now: Date = .now, calendar: Calendar = .current) {
+        task.snoozedUntil = snoozedDate(for: task, days: days, now: now, calendar: calendar)
     }
 
     /// The question to ask when a snoozed reminder gets done: stay on the new

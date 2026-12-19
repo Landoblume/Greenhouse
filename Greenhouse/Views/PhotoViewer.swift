@@ -26,6 +26,8 @@ struct PhotoViewer: View {
     @State private var drag: CGSize = .zero
     @State private var dragAxis: Axis?
     @State private var closing = false
+    @Environment(\.openAssistant) private var openAssistant
+    @State private var askOnClose = false
     @State private var editing = false
     @State private var cropping = false
     @State private var confirmingDelete = false
@@ -61,6 +63,10 @@ struct PhotoViewer: View {
         }
         .opacity(appeared ? 1 : 0)
         .onAppear(perform: open)
+        .onDisappear {
+            // The root can present chat once this full-screen cover is gone.
+            if askOnClose { openAssistant() }
+        }
         .onChange(of: items.isEmpty) { _, empty in
             if empty { fadeOut() }
         }
@@ -281,6 +287,11 @@ struct PhotoViewer: View {
                 Spacer(minLength: 0)
                 if let photo = item?.photo {
                     Menu {
+                        Button {
+                            AssistantSession.shared.stage(photo: photo.imageData ?? Data(), plantName: plant.displayName)
+                            askOnClose = true
+                            fadeOut()
+                        } label: { Label("Ask the assistant", systemImage: "bubble.left") }
                         Button { editing = true } label: { Label("Edit date, caption or milestone", systemImage: "pencil") }
                         Button { cropping = true } label: { Label("Crop photo", systemImage: "crop") }
                         if !PlantPhotos.isCover(photo, of: plant) {

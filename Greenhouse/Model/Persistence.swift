@@ -142,13 +142,16 @@ final class Persistence {
         return object
     }
 
-    func save(_ context: NSManagedObjectContext) {
-        guard context.hasChanges else { return }
+    @discardableResult
+    func save(_ context: NSManagedObjectContext) -> Bool {
+        guard context.hasChanges else { return true }
         do {
             try context.save()
+            return true
         } catch {
             print("Greenhouse: save failed: \(error)")
             context.rollback()
+            return false
         }
     }
 

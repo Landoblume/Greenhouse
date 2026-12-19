@@ -120,8 +120,8 @@ final class PlantsTabTests: XCTestCase {
         XCTAssertEqual(WateringChip.make(for: .today), WateringChip(label: "Water today", shortLabel: "Due", tone: .due))
         XCTAssertEqual(WateringChip.make(for: .upcoming(days: 1)), WateringChip(label: "Tomorrow", shortLabel: "in 1d", tone: .later))
         XCTAssertEqual(WateringChip.make(for: .upcoming(days: 4)), WateringChip(label: "In 4 days", shortLabel: "in 4d", tone: .later))
-        XCTAssertEqual(WateringChip.make(for: .overdue(days: 1)), WateringChip(label: "Overdue · 1 day", shortLabel: "1d", tone: .overdue))
-        XCTAssertEqual(WateringChip.make(for: .overdue(days: 3)), WateringChip(label: "Overdue · 3 days", shortLabel: "3d", tone: .overdue))
+        XCTAssertEqual(WateringChip.make(for: .overdue(days: 1)), WateringChip(label: "1 day past", shortLabel: "1d", tone: .overdue))
+        XCTAssertEqual(WateringChip.make(for: .overdue(days: 3)), WateringChip(label: "3 days past", shortLabel: "3d", tone: .overdue))
     }
 
     func testAvatarsAreTheOtherPeopleOnly() {

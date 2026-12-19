@@ -149,7 +149,7 @@ struct AssistantSnapshot: Encodable, Equatable {
             let due = CareSchedule.nextDue(for: task, calendar: calendar)
             let last = task.lastLog
             let snooze = snoozeInfo(task, now: now, calendar: calendar)
-            let gaps = recentGaps(of: task, calendar: calendar)
+            let gaps = CareDrift.recentGaps(of: task, calendar: calendar)
             return TaskInfo(
                 ref: refs.ref(for: task),
                 name: task.isWatering ? (task.name ?? task.wateringMedium.careTaskName) : task.title,
@@ -166,7 +166,7 @@ struct AssistantSnapshot: Encodable, Equatable {
                 lastDone: last?.doneAt.map { dayString($0, calendar: calendar) },
                 lastBy: last.flatMap { who($0.doneBy, myName: myName) },
                 recentGapsDays: gaps.isEmpty ? nil : gaps,
-                averageGapDays: gaps.isEmpty ? nil : (Double(gaps.reduce(0, +)) / Double(gaps.count) * 10).rounded() / 10
+                averageGapDays: CareDrift.average(gaps).map { ($0 * 10).rounded() / 10 }
             )
         }
 
@@ -228,21 +228,8 @@ struct AssistantSnapshot: Encodable, Equatable {
     /// The plants that need water today, in Siri's order: built from the same
     /// watering tasks and due status `SiriAnswers.needsWaterToday` reads.
     static func needsWaterToday(in household: Household, now: Date = .now, calendar: Calendar = .current) -> [Plant] {
-        var due: [(plant: Plant, overdueDays: Int)] = []
-        var seen = Set<NSManagedObjectID>()
-        for task in SiriAnswers.wateringTasks(in: household) {
-            guard let status = CareSchedule.status(of: task, now: now, calendar: calendar), status.needsAttention else { continue }
-            let days = if case .overdue(let days) = status { days } else { 0 }
-            for plant in task.activePlants where seen.insert(plant.objectID).inserted {
-                due.append((plant, days))
-            }
-        }
-        due.sort {
-            if $0.overdueDays != $1.overdueDays { return $0.overdueDays > $1.overdueDays }
-            if $0.plant.displayName != $1.plant.displayName { return $0.plant.displayName < $1.plant.displayName }
-            return ($0.plant.uuid?.uuidString ?? "") < ($1.plant.uuid?.uuidString ?? "")
-        }
-        return due.map(\.plant)
+        let tasks = SiriAnswers.wateringTasks(in: household)
+        return SiriAnswers.plantsNeedingWater(in: tasks, now: now, calendar: calendar).map(\.plant)
     }
 
     // MARK: Encoding
@@ -293,20 +280,6 @@ struct AssistantSnapshot: Encodable, Equatable {
         guard let original = (original ?? task.firstDue).map({ calendar.startOfDay(for: $0) }) else { return nil }
         let days = calendar.dateComponents([.day], from: original, to: calendar.startOfDay(for: snoozed)).day ?? 0
         return days > 0 ? (original, days, original < calendar.startOfDay(for: now)) : nil
-    }
-
-    /// Real gaps in days between completions, newest first, at most 5. Several
-    /// logs on one day (a double tap, an undo and redo) count as one, so they
-    /// don't show up as zero-day gaps. Empty with fewer than two done days.
-    static func recentGaps(of task: CareTask, calendar: Calendar, limit: Int = 5) -> [Int] {
-        let days = Set((task.logs ?? []).compactMap { $0.doneAt.map { calendar.startOfDay(for: $0) } })
-            .sorted(by: >)
-            .prefix(limit + 1)
-        let list = Array(days)
-        guard list.count > 1 else { return [] }
-        return (0..<(list.count - 1)).map {
-            calendar.dateComponents([.day], from: list[$0 + 1], to: list[$0]).day ?? 0
-        }
     }
 
     /// "you" when the log carries this phone's name, "partner" for any other
