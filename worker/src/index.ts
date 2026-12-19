@@ -1,3 +1,4 @@
+import { IDENTIFY_SYSTEM, parseIdentify, parseSpecies, speciesTool } from "./identify";
 import Anthropic from "@anthropic-ai/sdk";
 import { CARE_TIP_SYSTEM, careTipPrompt, parseCareTip } from "./careTip";
 import { CHAT_TOOLS, chatSystem, parseChat } from "./chat";
@@ -87,9 +88,33 @@ async function chat(body: unknown, env: WorkerEnv): Promise<Response> {
   }
 }
 
+async function identify(body: unknown, env: WorkerEnv): Promise<Response> {
+  const parsed = parseIdentify(body);
+  if ("error" in parsed) return json(parsed, 400);
+
+  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  try {
+    const response = await client.beta.messages.create({
+      ...modelParams(parsed.model),
+      max_tokens: 1024,
+      system: IDENTIFY_SYSTEM,
+      tools: [speciesTool],
+      tool_choice: { type: "tool", name: speciesTool.name },
+      messages: [{ role: "user", content: [{ type: "image", source: parsed.source }] }],
+    });
+    if (response.stop_reason === "refusal") return json({ error: "Can't identify that photo.", code: "refused" }, 422);
+    const report = response.content.find(block => block.type === "tool_use" && block.name === speciesTool.name);
+    if (report?.type !== "tool_use") throw new Error("Missing species report");
+    return json(parseSpecies(report.input));
+  } catch (error) {
+    return apiErrorResponse(error);
+  }
+}
+
 const routes: Record<string, (body: unknown, env: WorkerEnv) => Promise<Response>> = {
   "/care-tip": careTip,
   "/chat": chat,
+  "/identify": identify,
 };
 
 export default {

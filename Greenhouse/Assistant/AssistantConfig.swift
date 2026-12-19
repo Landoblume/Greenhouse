@@ -45,6 +45,7 @@ enum AssistantModel: String, CaseIterable, Identifiable {
 /// (set by Config/Assistant.xcconfig). No token means not set up.
 struct AssistantConfig: Equatable {
     let endpoint: URL?
+    let identifyEndpoint: URL?
     let token: String?
 
     static let urlKey = "GHAssistantURL"
@@ -53,6 +54,7 @@ struct AssistantConfig: Equatable {
     static let placeholderToken = "paste-the-app-token-here"
 
     init(baseURL: URL?, token: String?) {
+        identifyEndpoint = baseURL?.appendingPathComponent("identify")
         endpoint = baseURL?.appendingPathComponent("chat")
         let trimmed = token?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         self.token = trimmed.isEmpty || trimmed == Self.placeholderToken || trimmed.hasPrefix("$(") ? nil : trimmed
