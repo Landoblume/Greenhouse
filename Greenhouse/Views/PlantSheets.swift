@@ -310,6 +310,12 @@ struct EditPlantView: View {
     @State private var collections: Set<PlantCollection>
     @State private var projects: Set<Project>
     @State private var cuttingOf: Plant?
+    @State private var species: Species?
+    @State private var customLatin: String
+    @State private var showingSpeciesPicker = false
+    /// Only used to identify the species; it isn't saved to the plant.
+    @State private var idPhoto: UIImage?
+    @State private var idPhotoDate: Date?
 
     // See EditPhotoSheet: start from the plant's values so the date picker
     // never shows a stale date.
@@ -324,11 +330,42 @@ struct EditPlantView: View {
         _collections = State(initialValue: plant.collections ?? [])
         _projects = State(initialValue: plant.projects ?? [])
         _cuttingOf = State(initialValue: plant.cuttingOf)
+        _species = State(initialValue: plant.species)
+        _customLatin = State(initialValue: plant.species == nil ? (plant.scientificName ?? "") : "")
     }
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Button { showingSpeciesPicker = true } label: {
+                        if let species {
+                            VStack(alignment: .leading) {
+                                Text(species.latin).italic()
+                                Text(species.common.joined(separator: ", "))
+                                    .font(.caption)
+                                    .foregroundStyle(GH.Palette.ink2)
+                            }
+                        } else if !customLatin.isEmpty {
+                            VStack(alignment: .leading) {
+                                Text(customLatin).italic()
+                                Text("Not in the list, so no care data")
+                                    .font(.caption)
+                                    .foregroundStyle(GH.Palette.ink2)
+                            }
+                        } else {
+                            Label("Choose species…", systemImage: "magnifyingglass")
+                        }
+                    }
+                    IdentifySpeciesButton(image: $idPhoto, photoDate: $idPhotoDate, choose: {
+                        showingSpeciesPicker = true
+                    }, select: selectSpecies)
+                } header: {
+                    Text("Species")
+                } footer: {
+                    Text("Changing the species keeps your reminders as they are.")
+                }
+                .listRowBackground(GH.Palette.surface)
                 Section {
                     TextField("Nickname", text: $nickname)
                     TextField("Where it lives", text: $location)
@@ -337,7 +374,7 @@ struct EditPlantView: View {
                     Picker("Lives", selection: $setting) {
                         ForEach(PlantSetting.allCases) { Text($0.label).tag($0) }
                     }
-                    LightSourcePicker(selection: $light, species: plant.species)
+                    LightSourcePicker(selection: $light, species: species)
                 }
                 .listRowBackground(GH.Palette.surface)
                 Section {
@@ -407,6 +444,9 @@ struct EditPlantView: View {
             .ghScreen()
             .navigationTitle("Edit")
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $showingSpeciesPicker) {
+                SpeciesPickerView { selectSpecies($0, "") } onCustom: { selectSpecies(nil, $0) }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -416,6 +456,7 @@ struct EditPlantView: View {
                         plant.nickname = trimmedNick.isEmpty ? nil : trimmedNick
                         plant.location = trimmedLocation.isEmpty ? nil : trimmedLocation
                         plant.acquiredDate = acquired
+                        PlantFactory.setSpecies(of: plant, to: species, typed: customLatin)
                         plant.settingValue = setting
                         plant.lightSourceValue = light
                         GrowMedium.apply(medium, to: plant)
@@ -429,6 +470,11 @@ struct EditPlantView: View {
                 }
             }
         }
+    }
+
+    private func selectSpecies(_ picked: Species?, _ latin: String) {
+        species = picked
+        customLatin = picked == nil ? latin : ""
     }
 
     private func parentDetail(_ parent: Plant) -> String {

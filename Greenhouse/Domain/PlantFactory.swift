@@ -26,9 +26,7 @@ enum PlantFactory {
         let plant = persistence.insert(Plant.self, alongside: household, in: context)
         plant.uuid = UUID()
         plant.createdAt = now
-        plant.scientificName = species?.latin ?? scientificName.trimmingCharacters(in: .whitespaces)
-        plant.commonName = species?.primaryCommonName
-        plant.catalogID = species?.id
+        setSpecies(of: plant, to: species, typed: scientificName)
         plant.nickname = nonEmpty(nickname)
         plant.acquiredDate = acquired
         plant.location = nonEmpty(location)
@@ -71,6 +69,17 @@ enum PlantFactory {
         // someone picks another; later photos never take over.
         if plant.coverPhotoID == nil { plant.coverPhotoID = PlantPhotos.cover(for: plant)?.uuid }
         return photo
+    }
+
+    /// Sets the plant's species from a list pick, or a typed-in Latin name when
+    /// it isn't in the list. A blank typed name leaves the plant as it was.
+    /// Care reminders keep their timing; only the names change.
+    static func setSpecies(of plant: Plant, to species: Species?, typed: String) {
+        let latin = species?.latin ?? typed.trimmingCharacters(in: .whitespaces)
+        guard !latin.isEmpty else { return }
+        plant.scientificName = latin
+        plant.commonName = species?.primaryCommonName
+        plant.catalogID = species?.id
     }
 
     private static func nonEmpty(_ text: String?) -> String? {
